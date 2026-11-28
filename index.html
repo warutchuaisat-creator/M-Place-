@@ -1833,8 +1833,16 @@
             }
 
             return `
-                <div class="invoice-scale-box page-break" data-room-id="${roomId}">
-                    <div class="invoice-paper bg-white rounded-2xl shadow-lg border border-slate-200 p-8 font-sarabun text-slate-800" data-room-id="${roomId}">
+                <div class="invoice-scale-box page-break flex flex-col items-center" data-room-id="${roomId}">
+                    ${modalPreviewMode === 'ALL' ? `
+                        <div class="no-print w-[680px] flex justify-between items-center bg-slate-900 text-white px-4 py-2.5 rounded-t-2xl text-xs">
+                            <span class="font-bold text-sm">ห้อง ${roomId} (${calc.room.tenant || '-'})</span>
+                            <button onclick="downloadSingleRoomFromAll('${roomId}')" class="bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition">
+                                <span>บันทึกรูปห้อง ${roomId}</span>
+                            </button>
+                        </div>
+                    ` : ''}
+                    <div class="invoice-paper bg-white ${modalPreviewMode === 'ALL' ? 'rounded-b-2xl' : 'rounded-2xl'} shadow-lg border border-slate-200 p-8 font-sarabun text-slate-800" data-room-id="${roomId}">
                         <!-- Top Dorm Header -->
                         <div class="flex justify-between items-start border-b-2 border-indigo-600 pb-5 gap-4">
                             <div>
@@ -1919,55 +1927,69 @@
             if (!modal || modal.classList.contains('hidden') || !wrapper) return;
 
             const FIXED_WIDTH = 680;
-            const availableWidth = wrapper.clientWidth - 24;
+            const availableWidth = Math.max(260, wrapper.clientWidth - 24);
             const scale = availableWidth < FIXED_WIDTH ? (availableWidth / FIXED_WIDTH) : 1;
 
             document.querySelectorAll('#print-area .invoice-scale-box').forEach(box => {
                 const paper = box.querySelector('.invoice-paper');
                 if (!paper) return;
 
-                paper.style.transform = 'none';
-                box.style.width = `${FIXED_WIDTH}px`;
-                box.style.height = 'auto';
+                // จัดวางแบบ relative + block เพื่อไม่ให้ flex ดันกระดาษล้นออกขอบซ้าย
+                box.style.display = 'block';
+                box.style.position = 'relative';
+                box.style.overflow = 'hidden';
 
+                const headerBar = box.querySelector('.no-print');
+                if (headerBar) {
+                    headerBar.style.width = `${FIXED_WIDTH}px`;
+                    headerBar.style.transformOrigin = 'top left';
+                    headerBar.style.transform = scale < 1 ? `scale(${scale})` : 'none';
+                }
+
+                paper.style.transform = 'none';
+                const headerHeight = headerBar ? headerBar.offsetHeight : 0;
                 const naturalHeight = paper.offsetHeight;
 
                 if (scale < 1) {
+                    paper.style.position = 'absolute';
+                    paper.style.left = '0';
+                    paper.style.top = `${Math.floor(headerHeight * scale)}px`;
                     paper.style.transformOrigin = 'top left';
                     paper.style.transform = `scale(${scale})`;
+
                     box.style.width = `${Math.floor(FIXED_WIDTH * scale)}px`;
-                    box.style.height = `${Math.ceil(naturalHeight * scale)}px`;
+                    box.style.height = `${Math.ceil((naturalHeight + headerHeight) * scale)}px`;
                 } else {
+                    paper.style.position = 'static';
                     paper.style.transform = 'none';
                     box.style.width = `${FIXED_WIDTH}px`;
-                    box.style.height = `${naturalHeight}px`;
+                    box.style.height = `${naturalHeight + headerHeight}px`;
                 }
             });
         }
 
-        window.addEventListener('resize', adjustInvoiceScale);
-
         function renderInvoicePaper() {
             const printArea = document.getElementById('print-area');
             if (!printArea) return;
+            printArea.innerHTML = '';
 
             if (modalPreviewMode === 'SINGLE') {
                 printArea.innerHTML = generateInvoiceHTML(modalPreviewRoomId);
             } else {
                 const occupiedRooms = appState.rooms.filter(r => r.status === 'occupied');
                 if (occupiedRooms.length === 0) {
-                    printArea.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-500">ยังไม่มีห้องพักที่มีผู้เช่าในขณะนี้</div>`;
+                    printArea.innerHTML = `<div class="bg-white p-8 rounded-2xl text-slate-500 text-center">ยังไม่มีห้องที่มีผู้เช่าในเดือนนี้</div>`;
                 } else {
                     printArea.innerHTML = occupiedRooms.map(r => generateInvoiceHTML(r.id)).join('');
                 }
             }
 
-            requestAnimationFrame(() => {
-                adjustInvoiceScale();
-            });
+            requestAnimationFrame(() => adjustInvoiceScale());
         }
 
-        // ==================== EXPORT ACTIONS (PRINT, PNG & LINE COPY) ====================
+        window.addEventListener('resize', adjustInvoiceScale);
+
+        // ==================== EXPORT ACTIONS (PRINT, PNG & IPHONE SHARE) ====================
         function printInvoiceModal() {
             const scrollWrapper = document.getElementById('invoice-scroll-wrapper');
             if (scrollWrapper) scrollWrapper.scrollTop = 0;
@@ -1975,6 +1997,80 @@
             setTimeout(() => {
                 window.print();
             }, 150);
+        }
+
+        async function saveOrSharePngBlob(blob, fileName, successMsg) {
+            const file = new File([blob], fileName, { type: 'image/png' });
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
+            // บน iPhone / มือถือ ใช้เมนู Share ของเครื่องเพื่อกด "บันทึกรูปภาพ" ลงอัลบั้มหรือส่ง LINE ได้ทันที
+            if (isMobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({
+                        files: [file],
+                        title: fileName
+                    });
+                    showToast(successMsg, 'success');
+                    return;
+                } catch (err) {
+                    if (err.name === 'AbortError') return; // ผู้ใช้กดยกเลิกเอง
+                }
+            }
+
+            // Fallback สำหรับคอมพิวเตอร์หรือเบราว์เซอร์ที่ยังไม่รองรับ Web Share
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.style.display = 'none';
+            link.href = blobUrl;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            setTimeout(() => {
+                document.body.removeChild(link);
+                URL.revokeObjectURL(blobUrl);
+            }, 5000);
+            showToast(successMsg, 'success');
+        }
+
+        async function capturePaperToCanvas(targetElement) {
+            return await html2canvas(targetElement, {
+                scale: 2,
+                width: 680,
+                windowWidth: 1024,
+                backgroundColor: '#ffffff',
+                useCORS: true,
+                logging: false,
+                onclone: (clonedDoc) => {
+                    const clonedPapers = clonedDoc.querySelectorAll('.invoice-paper');
+                    clonedPapers.forEach(p => {
+                        p.style.transform = 'none';
+                        p.style.width = '680px';
+                        p.style.minWidth = '680px';
+                        p.style.maxWidth = '680px';
+                        p.style.borderRadius = '16px';
+                    });
+                }
+            });
+        }
+
+        async function downloadSingleRoomFromAll(roomId) {
+            const targetElement = document.querySelector(`#print-area .invoice-paper[data-room-id="${roomId}"]`);
+            if (!targetElement) return;
+
+            setLoadingOverlay(true, `กำลังสร้างรูปบิลห้อง ${roomId}...`, 'กรุณารอสักครู่');
+            try {
+                const canvas = await capturePaperToCanvas(targetElement);
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (!blob) throw new Error('สร้างรูปไม่สำเร็จ');
+
+                const fileName = `บิลห้อง_${roomId}_${appState.currentPeriod}_${appState.selectedBillType}.png`;
+                await saveOrSharePngBlob(blob, fileName, `บันทึกรูปบิลห้อง ${roomId} เรียบร้อยแล้ว!`);
+            } catch (err) {
+                console.error(err);
+                showToast('ไม่สามารถสร้างรูปภาพได้', 'error');
+            } finally {
+                setLoadingOverlay(false);
+            }
         }
 
         async function downloadBillAsImage() {
@@ -1988,62 +2084,61 @@
             const typeSuffix = appState.selectedBillType;
             const totalCount = papers.length;
 
-            if (totalCount > 1) {
-                showToast(`กำลังสร้างไฟล์รูปภาพทั้งหมด ${totalCount} ห้อง กรุณารอสักครู่...`, 'info');
-            } else {
-                showToast('กำลังสร้างไฟล์รูปภาพ PNG...', 'info');
-            }
+            setLoadingOverlay(
+                true,
+                totalCount > 1 ? `กำลังรวมรูปบิลทั้งหมด ${totalCount} ห้อง...` : 'กำลังสร้างรูปภาพบิล...',
+                'กรุณารอสักครู่ อย่าเพิ่งปิดหน้าต่างนี้'
+            );
 
             try {
-                for (let i = 0; i < totalCount; i++) {
-                    const targetElement = papers[i];
+                if (totalCount === 1) {
+                    const targetElement = papers[0];
                     const roomId = targetElement.getAttribute('data-room-id') || modalPreviewRoomId;
-                    const prevTransform = targetElement.style.transform;
-
-                    targetElement.style.transform = 'none';
-
-                    const canvas = await html2canvas(targetElement, {
-                        scale: 2,
-                        width: 680,
-                        windowWidth: 1024,
-                        backgroundColor: '#ffffff',
-                        useCORS: true,
-                        logging: false
-                    });
-
-                    targetElement.style.transform = prevTransform;
+                    const canvas = await capturePaperToCanvas(targetElement);
+                    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                    if (!blob) throw new Error('สร้างไฟล์รูปไม่สำเร็จ');
 
                     const fileName = `บิลห้อง_${roomId}_${appState.currentPeriod}_${typeSuffix}.png`;
+                    await saveOrSharePngBlob(blob, fileName, `บันทึกรูปบิลห้อง ${roomId} เรียบร้อยแล้ว!`);
+                } else {
+                    // รวมบิลทุกห้องต่อกันเป็นรูปภาพ PNG 1 แผ่น (iPhone กดบันทึกรูปลงอัลบั้มได้ทันทีไม่ต้องแตก ZIP)
+                    const canvases = [];
+                    for (let i = 0; i < totalCount; i++) {
+                        const targetElement = papers[i];
+                        const roomId = targetElement.getAttribute('data-room-id') || `${i + 1}`;
+                        document.getElementById('loading-title').textContent = `กำลังสร้างภาพห้อง ${roomId} (${i + 1}/${totalCount})...`;
+                        const c = await capturePaperToCanvas(targetElement);
+                        canvases.push(c);
+                    }
 
-                    await new Promise((resolve) => {
-                        canvas.toBlob((blob) => {
-                            if (blob) {
-                                const blobUrl = URL.createObjectURL(blob);
-                                const link = document.createElement('a');
-                                link.href = blobUrl;
-                                link.download = fileName;
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
-                                setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
-                            }
-                            // หน่วงเวลาเล็กน้อยระหว่างไฟล์ เพื่อให้เบราว์เซอร์ไม่บล็อกการดาวน์โหลดหลายไฟล์ต่อเนื่อง
-                            setTimeout(resolve, totalCount > 1 ? 450 : 100);
-                        }, 'image/png');
-                    });
+                    const gap = 36;
+                    const totalWidth = canvases[0].width;
+                    const totalHeight = canvases.reduce((sum, c) => sum + c.height, 0) + gap * (canvases.length - 1);
+
+                    const mergedCanvas = document.createElement('canvas');
+                    mergedCanvas.width = totalWidth;
+                    mergedCanvas.height = totalHeight;
+                    const ctx = mergedCanvas.getContext('2d');
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.fillRect(0, 0, totalWidth, totalHeight);
+
+                    let currentY = 0;
+                    for (const c of canvases) {
+                        ctx.drawImage(c, 0, currentY);
+                        currentY += c.height + gap;
+                    }
+
+                    const mergedBlob = await new Promise(resolve => mergedCanvas.toBlob(resolve, 'image/png'));
+                    if (!mergedBlob) throw new Error('รวมรูปภาพไม่สำเร็จ');
+
+                    const fileName = `รวมบิลทุกห้อง_${appState.currentPeriod}_${typeSuffix}.png`;
+                    await saveOrSharePngBlob(mergedBlob, fileName, `บันทึกรูปบิลครบทั้ง ${totalCount} ห้องเรียบร้อยแล้ว!`);
                 }
-
-                showToast(
-                    totalCount > 1
-                        ? `ดาวน์โหลดรูปภาพบิลครบทั้ง ${totalCount} ห้องเรียบร้อยแล้ว!`
-                        : 'ดาวน์โหลดรูปภาพบิลเรียบร้อยแล้ว!',
-                    'success'
-                );
             } catch (err) {
-                console.error('PNG Export Error:', err);
+                console.error('Export Error:', err);
                 showToast('เกิดข้อผิดพลาดในการสร้างรูปภาพ กรุณาลองกด พิมพ์ / PDF แทน', 'error');
             } finally {
-                adjustInvoiceScale();
+                setLoadingOverlay(false);
                 if (scrollWrapper) scrollWrapper.scrollTop = prevScrollTop;
             }
         }
