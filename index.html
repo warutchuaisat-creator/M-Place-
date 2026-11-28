@@ -16,8 +16,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <!-- Chart.js สำหรับสร้างกราฟสรุปรายปี -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- QRCode.js สำหรับสร้าง PromptPay QR Code คมชัดระดับมาตรฐานธนาคาร -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
     <style>
         body {
@@ -100,31 +98,55 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
-    <!-- Loading Overlay -->
-    <div id="loading-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-4 transition-opacity">
-        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-2xl max-w-sm w-full text-center space-y-4">
-            <div class="w-14 h-14 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin mx-auto"></div>
-            <div>
-                <h3 id="loading-title" class="text-lg font-bold text-slate-800">กำลังเชื่อมต่อ Google Sheets...</h3>
-                <p id="loading-subtitle" class="text-xs text-slate-500 mt-1">กรุณารอสักครู่ ระบบกำลังดึงข้อมูลล่าสุด</p>
+    <!-- Login Lock Screen Overlay (ป้องกันคนอื่นแอบเข้าแก้ไขข้อมูลและ QR Code) -->
+    <!-- Login Lock Screen Overlay (ป้องกันคนอื่นแอบเข้าแก้ไขข้อมูลด้วยรหัส PIN) -->
+    <div id="login-lock-screen" class="fixed inset-0 bg-slate-900/95 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-xs w-full p-6 sm:p-7 text-center space-y-5 border border-slate-200">
+            <div class="w-14 h-14 bg-indigo-600 text-white rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-indigo-200">
+                <i data-lucide="shield-check" class="w-7 h-7"></i>
             </div>
+            <div>
+                <h2 class="text-lg font-bold text-slate-800">ใส่รหัส PIN เจ้าของหอพัก</h2>
+                <p class="text-xs text-slate-500 mt-0.5">กรอกรหัส PIN 6 หลักเพื่อเข้าจัดการระบบ</p>
+            </div>
+            <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                <div>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" id="login-password-input" placeholder="••••••" required
+                        class="w-full px-4 py-3 rounded-xl border-2 border-slate-200 focus:border-indigo-500 focus:outline-none text-center text-2xl tracking-[0.5em] font-bold text-slate-800">
+                </div>
+                <p id="login-error-msg" class="hidden text-xs text-rose-600 font-medium text-center">❌ รหัส PIN ไม่ถูกต้อง กรุณาลองใหม่</p>
+                <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2">
+                    <i data-lucide="unlock" class="w-4 h-4"></i>
+                    <span>ปลดล็อกเข้าใช้งาน</span>
+                </button>
+            </form>
+            <p class="text-[11px] text-slate-400">รหัส PIN เริ่มต้น: <span class="font-mono font-bold text-slate-600">123456</span> (เปลี่ยนได้ในหน้าตั้งค่า)</p>
         </div>
     </div>
 
-    <!-- Toast Notification -->
-    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden flex flex-col items-center justify-center p-4 transition-opacity">
+        <div class="bg-white rounded-2xl p-6 shadow-xl flex flex-col items-center max-w-xs w-full text-center space-y-3">
+            <div class="w-10 h-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+            <h3 id="loading-title" class="font-bold text-slate-800 text-base">กำลังเชื่อมต่อ Google Sheets...</h3>
+            <p id="loading-desc" class="text-xs text-slate-500">กรุณารอสักครู่ ระบบกำลังดึงข้อมูลล่าสุด</p>
+        </div>
+    </div>
 
-    <!-- Header Navigation -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm no-print">
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-wrap justify-between items-center py-2.5 sm:h-16 gap-2">
-                <!-- Logo & Brand -->
+            <div class="flex flex-wrap justify-between items-center py-3 sm:py-4 gap-3">
+                <!-- Brand & Sync Status -->
                 <div class="flex items-center gap-3">
-                    <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-md shadow-indigo-200">
+                    <div class="bg-indigo-600 text-white p-2.5 rounded-xl shadow-sm">
                         <i data-lucide="building-2" class="w-6 h-6"></i>
                     </div>
                     <div>
-                        <h1 id="header-dorm-name" class="font-bold text-base sm:text-xl text-slate-800 leading-tight">หอพักสุขสบาย เรสซิเดนซ์</h1>
+                        <h1 id="header-dorm-name" class="text-lg sm:text-xl font-bold text-slate-800 leading-tight">ระบบจัดการหอพัก</h1>
                         <div class="flex items-center gap-2 mt-0.5">
                             <span id="sync-status-badge" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -136,6 +158,11 @@
 
                 <!-- Right Controls: Refresh & Month Selector -->
                 <div class="flex items-center gap-2">
+                    <button onclick="lockAdminScreen()" title="ล็อกหน้าจอทันที" class="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200 transition flex items-center gap-1.5 text-xs font-medium">
+                        <i data-lucide="lock" class="w-4 h-4"></i>
+                        <span class="hidden md:inline">ล็อกหน้าจอ</span>
+                    </button>
+
                     <button onclick="fetchFromGoogleSheets()" title="รีเฟรชข้อมูลล่าสุดจาก Google Sheets" class="p-2 bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 rounded-xl border border-slate-200 transition flex items-center gap-1.5 text-xs font-medium">
                         <i data-lucide="refresh-cw" class="w-4 h-4"></i>
                         <span class="hidden md:inline">รีเฟรชข้อมูล</span>
@@ -582,6 +609,20 @@
                     <input type="text" id="set-api-url" onchange="updateApiUrlOnly()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 text-xs sm:text-sm font-mono text-slate-700">
                 </div>
 
+                <!-- Security Settings Box -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                    <div>
+                        <label class="block text-xs font-semibold text-rose-700 mb-1">🔐 รหัส PIN เข้าหน้าเว็บ (ตัวเลข 6 หลัก)</label>
+                        <input type="text" inputmode="numeric" maxlength="6" id="set-admin-password" oninput="onSettingsFieldChange()" placeholder="123456" class="w-full px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50/30 focus:bg-white focus:ring-2 focus:ring-rose-500 text-sm font-mono font-bold tracking-widest text-slate-800">
+                        <p class="text-[11px] text-slate-500 mt-1">ใช้สำหรับปลดล็อกหน้าเว็บก่อนเข้าดูและแก้ไขบิล</p>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-rose-700 mb-1">🔑 รหัสลับหลังบ้าน (API Secret Key)</label>
+                        <input type="text" id="set-api-secret" oninput="onSettingsFieldChange()" placeholder="เช่น MPLACE-SECRET-2026" class="w-full px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50/30 focus:bg-white focus:ring-2 focus:ring-rose-500 text-sm font-mono text-slate-800">
+                        <p class="text-[11px] text-slate-500 mt-1">ต้องตั้งให้ตรงกับใน Google Apps Script เพื่อกันคนยิงข้อมูลทับ</p>
+                    </div>
+                </div>
+
                 <div class="flex flex-wrap gap-2 pt-1">
                     <button onclick="testAndFetchSheets()" class="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition">
                         <i data-lucide="download-cloud" class="w-4 h-4"></i>
@@ -655,85 +696,50 @@
                             <input type="text" id="set-dorm-phone" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
                         </div>
                         <div class="sm:col-span-2">
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ที่อยู่หอพัก</label>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ที่อยู่หอพัก (แสดงบนหัวบิล)</label>
                             <input type="text" id="set-dorm-address" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">กำหนดชำระเงิน (ข้อความท้ายบิล)</label>
+                            <input type="text" id="set-due-note" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
                         </div>
                     </div>
                 </div>
 
                 <!-- Utility Rates -->
                 <div class="space-y-4 pt-4 border-t border-slate-100">
-                    <h3 class="text-sm font-semibold text-indigo-600 uppercase tracking-wider">2. อัตราค่าไฟฟ้า (มีขั้นต่ำ) & ค่าน้ำรายหัว (บาท/คน)</h3>
+                    <h3 class="text-sm font-semibold text-indigo-600 uppercase tracking-wider">2. อัตราค่าไฟฟ้าและค่าน้ำประปา</h3>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ค่าไฟต่อหน่วย (บาท)</label>
-                            <div class="relative">
-                                <input type="number" step="0.5" id="set-elec-rate" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-amber-600">
-                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">บาท/หน่วย</span>
-                            </div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ค่าไฟฟ้าต่อหน่วย (บาท/หน่วย)</label>
+                            <input type="number" step="0.5" id="set-elec-rate" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 text-sm font-semibold text-amber-700">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">ค่าไฟขั้นต่ำ (บาท)</label>
-                            <div class="relative">
-                                <input type="number" step="10" id="set-elec-min" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-amber-600">
-                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">0 = ตามจริง</span>
-                            </div>
+                            <input type="number" id="set-elec-min" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 text-sm font-semibold text-amber-700">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ค่าน้ำต่อคน / เดือน (บาท)</label>
-                            <div class="relative">
-                                <input type="number" step="10" id="set-water-person-rate" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-blue-600">
-                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">บาท/คน</span>
-                            </div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ค่าน้ำประปา (บาท/คน/เดือน)</label>
+                            <input type="number" id="set-water-person-rate" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-sm font-semibold text-blue-700">
                         </div>
                     </div>
                 </div>
 
-                <!-- Payment Info -->
+                <!-- Bank Payment Info -->
                 <div class="space-y-4 pt-4 border-t border-slate-100">
                     <h3 class="text-sm font-semibold text-indigo-600 uppercase tracking-wider">3. ช่องทางการชำระเงิน (แสดงท้ายบิล)</h3>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อธนาคาร / พร้อมเพย์</label>
-                            <input type="text" id="set-bank-name" oninput="onSettingsFieldChange()" placeholder="เช่น ธนาคารกสิกรไทย หรือ พร้อมเพย์" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อธนาคาร</label>
+                            <input type="text" id="set-bank-name" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
                         </div>
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">เลขที่บัญชี / เบอร์พร้อมเพย์</label>
-                            <input type="text" id="set-bank-account" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
+                            <input type="text" id="set-bank-account" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-indigo-700">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อบัญชี</label>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อบัญชีรับโอน</label>
                             <input type="text" id="set-bank-holder" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">กำหนดชำระเงิน (ข้อความท้ายบิล)</label>
-                            <input type="text" id="set-due-note" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
-                        </div>
-                        <div class="sm:col-span-2 pt-2">
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ลิงก์รูปภาพ QR Code (URL จาก GitHub) หรือ รหัสพร้อมเพย์</label>
-                            <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-indigo-50/50 p-4 rounded-xl border border-indigo-200">
-                                <div id="settings-qr-preview" class="w-28 h-28 bg-white p-1.5 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
-                                    <!-- Live QR Preview -->
-                                </div>
-                                <div class="space-y-2.5 flex-1 w-full">
-                                    <div>
-                                        <label class="block text-xs font-semibold text-indigo-800 mb-1">ลิงก์รูปภาพ QR Code (วาง URL รูปที่อัปโหลดขึ้น GitHub)</label>
-                                        <input type="text" id="set-qr-image-url" placeholder="https://warutchuaisat-creator.github.io/M-Place-/qr.jpg" oninput="onSettingsFieldChange(); updateSettingsQrPreview();" class="w-full px-3.5 py-2 rounded-xl border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-500 text-xs sm:text-sm font-mono text-indigo-700">
-                                    </div>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                                        <div>
-                                            <label class="block text-[11px] font-medium text-slate-600 mb-1">หรือกรอกเบอร์พร้อมเพย์ (กรณีไม่ใช้รูปภาพ)</label>
-                                            <input type="text" id="set-promptpay-id" maxlength="15" placeholder="เช่น 0891234567" oninput="onSettingsFieldChange(); updateSettingsQrPreview();" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 text-xs font-semibold text-slate-700">
-                                        </div>
-                                        <div class="flex items-end pb-1">
-                                            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-                                                <input type="checkbox" id="set-promptpay-lock-amount" checked onchange="onSettingsFieldChange()" class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">
-                                                <span class="text-xs font-medium text-slate-700">ล็อกยอดเงินตามบิล (เฉพาะพร้อมเพย์)</span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -854,6 +860,9 @@
     <script>
         const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyW0TDEznFqouTIY7gcEMtd_jyznZruqBMnhV65omKfYS2hnWNz7PEpzjcy1g41u5bwpg/exec';
         const URL_STORAGE_KEY = 'dorm_gas_api_url_v1';
+        const AUTH_SESSION_KEY = 'dorm_admin_unlocked_v1';
+        const ADMIN_PASS_CACHE_KEY = 'dorm_admin_pass_cache_v1';
+        const API_SECRET_CACHE_KEY = 'dorm_api_secret_cache_v1';
 
         const MONTH_NAMES = {
             '2025-01': 'มกราคม 2568', '2025-02': 'กุมภาพันธ์ 2568', '2025-03': 'มีนาคม 2568',
@@ -878,13 +887,12 @@
             elecMin: 150,
             waterRate: 50,
             waterMin: 0,
-            bankName: 'ธนาคารกรุงไทย (พร้อมเพย์)',
-            bankAccount: 'สแกน QR Code ด้านขวา',
-            bankHolder: 'ภานุวัฒน์ จูชูเกตุ',
+            bankName: 'ธนาคารกรุงไทย (KTB)',
+            bankAccount: '678-4-17141-1 / 091-884-9393',
+            bankHolder: 'นายภาณุวัฒน์ จูชูเกตุ',
             dueNote: 'กรุณาชำระเงินภายในวันที่ 5 ของทุกเดือน หากเกินกำหนดมีค่าปรับวันละ 50 บาท',
-            promptpayId: '',
-            promptpayLockAmount: true,
-            qrImage: 'https://warutchuaisat-creator.github.io/M-Place-/qr.jpg'
+            adminPassword: localStorage.getItem(ADMIN_PASS_CACHE_KEY) || '123456',
+            apiSecret: localStorage.getItem(API_SECRET_CACHE_KEY) || 'MPLACE-2026-KEY'
         };
 
         const DEFAULT_ROOMS = [
@@ -892,21 +900,21 @@
             { id: '102', name: 'ห้อง 102', tenant: 'นางสาวสมหญิง รักเรียน', phone: '082-345-6789', status: 'occupied', rent: 3500, prevElec: 2150, prevWater: 1 },
             { id: '103', name: 'ห้อง 103', tenant: 'นายวิชัย มั่งคั่ง', phone: '083-456-7890', status: 'occupied', rent: 3500, prevElec: 980, prevWater: 2 },
             { id: '104', name: 'ห้อง 104', tenant: '', phone: '', status: 'vacant', rent: 3500, prevElec: 540, prevWater: 0 },
-            { id: '105', name: 'ห้อง 105', tenant: 'นางสาวนภา สดใส', phone: '085-678-9012', status: 'occupied', rent: 3800, prevElec: 3120, prevWater: 1 },
-            { id: '106', name: 'ห้อง 106', tenant: 'นายธนากร ศรีสุข', phone: '086-789-0123', status: 'occupied', rent: 3800, prevElec: 1890, prevWater: 2 },
-            { id: '107', name: 'ห้อง 107', tenant: 'นางสาวกานดา พาเพลิน', phone: '087-890-1234', status: 'occupied', rent: 3800, prevElec: 2740, prevWater: 1 },
-            { id: '108', name: 'ห้อง 108', tenant: '', phone: '', status: 'vacant', rent: 4000, prevElec: 1100, prevWater: 0 },
-            { id: '109', name: 'ห้อง 109', tenant: 'นายเอกพล คนขยัน', phone: '089-012-3456', status: 'occupied', rent: 4000, prevElec: 4210, prevWater: 2 }
+            { id: '105', name: 'ห้อง 105', tenant: 'นายกิตติพงศ์ สุขสันต์', phone: '085-678-9012', status: 'occupied', rent: 3800, prevElec: 3120, prevWater: 1 },
+            { id: '106', name: 'ห้อง 106', tenant: 'นางสาวนภา สดใส', phone: '086-789-0123', status: 'occupied', rent: 3800, prevElec: 1890, prevWater: 2 },
+            { id: '107', name: 'ห้อง 107', tenant: '', phone: '', status: 'vacant', rent: 3800, prevElec: 760, prevWater: 0 },
+            { id: '108', name: 'ห้อง 108', tenant: 'นายธนพล เจริญรุ่ง', phone: '088-901-2345', status: 'occupied', rent: 4000, prevElec: 4100, prevWater: 1 },
+            { id: '109', name: 'ห้อง 109', tenant: 'นางสาวพิมพ์ชนก งามตา', phone: '089-012-3456', status: 'occupied', rent: 4000, prevElec: 2740, prevWater: 2 }
         ];
 
         let appState = {
             apiUrl: localStorage.getItem(URL_STORAGE_KEY) || DEFAULT_API_URL,
             currentPeriod: '2026-11',
             selectedBillType: 'ALL',
-            settings: { ...DEFAULT_SETTINGS },
+            isSheetEmpty: false,
+            settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)),
             rooms: JSON.parse(JSON.stringify(DEFAULT_ROOMS)),
-            records: {},
-            isSheetEmpty: false
+            records: {}
         };
 
         let currentEditingRoomId = null;
@@ -920,17 +928,52 @@
         let isSyncingNow = false;
         let hasPendingAutoSync = false;
 
-        // ==================== LOADING & SYNC UI HELPERS ====================
-        function setLoadingOverlay(show, title = 'กำลังเชื่อมต่อ Google Sheets...', subtitle = 'กรุณารอสักครู่ ระบบกำลังดึงข้อมูลล่าสุด') {
-            const overlay = document.getElementById('loading-overlay');
-            if (!overlay) return;
+        function setLoadingOverlay(show, title = 'กำลังโหลด...', desc = 'กรุณารอสักครู่') {
+            const el = document.getElementById('loading-overlay');
+            if (!el) return;
             if (show) {
                 document.getElementById('loading-title').textContent = title;
-                document.getElementById('loading-subtitle').textContent = subtitle;
-                overlay.classList.remove('hidden');
+                document.getElementById('loading-desc').textContent = desc;
+                el.classList.remove('hidden');
             } else {
-                overlay.classList.add('hidden');
+                el.classList.add('hidden');
             }
+        }
+
+        // ==================== AUTHENTICATION & LOCK SCREEN ====================
+        function checkAuthAndStart() {
+            lucide.createIcons();
+            const isUnlocked = sessionStorage.getItem(AUTH_SESSION_KEY) === 'true';
+            if (isUnlocked) {
+                document.getElementById('login-lock-screen').classList.add('hidden');
+                fetchFromGoogleSheets();
+            } else {
+                document.getElementById('login-lock-screen').classList.remove('hidden');
+                setTimeout(() => document.getElementById('login-password-input')?.focus(), 100);
+            }
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const inputPass = document.getElementById('login-password-input').value.trim();
+            const validPass = String(appState.settings.adminPassword || localStorage.getItem(ADMIN_PASS_CACHE_KEY) || '123456');
+
+            if (inputPass === validPass) {
+                sessionStorage.setItem(AUTH_SESSION_KEY, 'true');
+                document.getElementById('login-error-msg').classList.add('hidden');
+                document.getElementById('login-password-input').value = '';
+                document.getElementById('login-lock-screen').classList.add('hidden');
+                fetchFromGoogleSheets();
+            } else {
+                document.getElementById('login-error-msg').classList.remove('hidden');
+            }
+        }
+
+        function lockAdminScreen() {
+            sessionStorage.removeItem(AUTH_SESSION_KEY);
+            document.getElementById('login-lock-screen').classList.remove('hidden');
+            document.getElementById('login-password-input').value = '';
+            showToast('ล็อกหน้าจอเรียบร้อยแล้ว', 'info');
         }
 
         function setSyncBadge(status, text) {
@@ -977,8 +1020,7 @@
 
         // ==================== GOOGLE SHEETS API (GET & POST) ====================
         async function initApp() {
-            lucide.createIcons();
-            await fetchFromGoogleSheets();
+            checkAuthAndStart();
         }
 
         async function fetchFromGoogleSheets() {
@@ -1007,8 +1049,11 @@
                         elecRate: data.settings.elecRate !== undefined && data.settings.elecRate !== '' ? Number(data.settings.elecRate) : DEFAULT_SETTINGS.elecRate,
                         elecMin: data.settings.elecMin !== undefined && data.settings.elecMin !== '' ? Number(data.settings.elecMin) : DEFAULT_SETTINGS.elecMin,
                         waterRate: data.settings.waterRate !== undefined && data.settings.waterRate !== '' ? Number(data.settings.waterRate) : DEFAULT_SETTINGS.waterRate,
-                        qrImage: data.settings.qrImage !== undefined && data.settings.qrImage !== '' ? String(data.settings.qrImage) : DEFAULT_SETTINGS.qrImage
+                        adminPassword: data.settings.adminPassword ? String(data.settings.adminPassword) : appState.settings.adminPassword,
+                        apiSecret: data.settings.apiSecret ? String(data.settings.apiSecret) : appState.settings.apiSecret
                     };
+                    localStorage.setItem(ADMIN_PASS_CACHE_KEY, appState.settings.adminPassword);
+                    localStorage.setItem(API_SECRET_CACHE_KEY, appState.settings.apiSecret);
                 }
 
                 // 2. Rooms
@@ -1086,13 +1131,10 @@
             }
 
             try {
-                // เก็บเฉพาะลิงก์ URL (ไม่เก็บ Base64 ขนาดใหญ่) ทำให้ซิงค์ผ่าน Google Sheets ได้ 100%
-                const cleanQrUrl = (appState.settings.qrImage || '').startsWith('data:') ? '' : (appState.settings.qrImage || '');
-                const safeSettings = { ...appState.settings, qrImage: cleanQrUrl };
-
                 const payload = {
                     action: 'saveAll',
-                    settings: safeSettings,
+                    secretKey: appState.settings.apiSecret || 'MPLACE-2026-KEY',
+                    settings: appState.settings,
                     rooms: appState.rooms.map(r => ({
                         id: r.id,
                         name: r.name,
@@ -1724,89 +1766,13 @@
             });
         }
 
-        // ==================== PROMPTPAY EMVCO QR GENERATOR ====================
-        function crc16PromptPay(data) {
-            let crc = 0xFFFF;
-            for (let i = 0; i < data.length; i++) {
-                crc ^= data.charCodeAt(i) << 8;
-                for (let j = 0; j < 8; j++) {
-                    if ((crc & 0x8000) !== 0) {
-                        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
-                    } else {
-                        crc = (crc << 1) & 0xFFFF;
-                    }
-                }
-            }
-            return crc.toString(16).toUpperCase().padStart(4, '0');
-        }
-
-        function formatTlv(tag, value) {
-            const len = String(value.length).padStart(2, '0');
-            return `${tag}${len}${value}`;
-        }
-
-        function generatePromptPayPayload(targetId, amount = 0) {
-            const cleanId = String(targetId || '').replace(/[^0-9]/g, '');
-            if (!cleanId) return null;
-
-            let targetTag = '';
-            if (cleanId.length === 10 && cleanId.startsWith('0')) {
-                // เบอร์โทรศัพท์มือถือ (0891234567 -> 0066891234567)
-                targetTag = formatTlv('01', '0066' + cleanId.substring(1));
-            } else if (cleanId.length === 13) {
-                // เลขบัตรประชาชน / Tax ID 13 หลัก
-                targetTag = formatTlv('02', cleanId);
-            } else if (cleanId.length === 15) {
-                // e-Wallet ID 15 หลัก
-                targetTag = formatTlv('03', cleanId);
-            } else {
-                return null;
-            }
-
-            const merchantInfo = formatTlv('00', 'A000000677010111') + targetTag;
-            const hasAmount = Number(amount) > 0;
-
-            let payload = '';
-            payload += formatTlv('00', '01'); // Payload Format Indicator
-            payload += formatTlv('01', hasAmount ? '12' : '11'); // 11 = Static, 12 = Dynamic (ระบุยอดเงิน)
-            payload += formatTlv('29', merchantInfo); // Merchant Account Information (PromptPay)
-            payload += formatTlv('53', '764'); // Currency Code: THB (764)
-            if (hasAmount) {
-                payload += formatTlv('54', Number(amount).toFixed(2)); // Transaction Amount
-            }
-            payload += formatTlv('58', 'TH'); // Country Code: TH
-            payload += '6304'; // CRC Tag & Length
-
-            return payload + crc16PromptPay(payload);
-        }
-
-        function renderQrCodesInContainer(container) {
-            if (!container || typeof QRCode === 'undefined') return;
-            container.querySelectorAll('.promptpay-qr-canvas').forEach(el => {
-                const payload = el.getAttribute('data-payload');
-                if (!payload) return;
-                el.innerHTML = '';
-                new QRCode(el, {
-                    text: payload,
-                    width: 112,
-                    height: 112,
-                    colorDark: '#0f172a',
-                    colorLight: '#ffffff',
-                    correctLevel: QRCode.CorrectLevel.M
-                });
-            });
-        }
-
+        // ==================== INVOICE HTML TEMPLATE ====================
         function generateInvoiceHTML(roomId) {
             const calc = calculateRoomBill(roomId);
             const { settings, currentPeriod, selectedBillType } = appState;
             const typeInfo = getBillTypeInfo(selectedBillType);
             const netTotal = getAmountByBillType(calc, selectedBillType);
             const todayStr = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
-            const rawQr = (settings.qrImage && !settings.qrImage.startsWith('data:')) ? settings.qrImage.trim() : '';
-            const customQrUrl = rawQr || './qr.jpg';
-            const qrAmount = settings.promptpayLockAmount ? netTotal : 0;
-            const promptpayPayload = !customQrUrl ? generatePromptPayPayload(settings.promptpayId, qrAmount) : null;
 
             let rowIndex = 1;
             let rowsHtml = '';
@@ -1928,35 +1894,16 @@
                         </div>
 
                         <!-- Payment & Footer -->
-                        <div class="mt-6 pt-5 border-t border-slate-200 flex flex-row justify-between items-center gap-4 text-xs">
-                            <div class="flex-1 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+                        <div class="mt-6 pt-5 border-t border-slate-200 flex flex-row justify-between items-end gap-6 text-xs">
+                            <div class="flex-1 bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5">
                                 <p class="font-bold text-slate-800 text-sm">ช่องทางการโอนเงินชำระค่าบริการ:</p>
                                 <p class="text-slate-700"><span class="text-slate-500">ธนาคาร:</span> ${settings.bankName}</p>
-                                <p class="text-slate-700"><span class="text-slate-500">เลขที่บัญชี / พร้อมเพย์:</span> <span class="font-bold text-indigo-700 text-sm">${settings.bankAccount || settings.promptpayId || '-'}</span></p>
+                                <p class="text-slate-700"><span class="text-slate-500">เลขที่บัญชี / พร้อมเพย์:</span> <span class="font-bold text-indigo-700 text-sm">${settings.bankAccount || '-'}</span></p>
                                 <p class="text-slate-700"><span class="text-slate-500">ชื่อบัญชี:</span> <span class="font-semibold text-slate-900">${settings.bankHolder}</span></p>
                                 <p class="text-rose-600 font-medium pt-1">${settings.dueNote}</p>
                             </div>
 
-                            ${customQrUrl ? `
-                            <!-- Custom Uploaded QR Image from GitHub -->
-                            <div class="shrink-0 flex flex-col items-center justify-center bg-white p-2 rounded-xl border-2 border-indigo-100 shadow-xs">
-                                <img src="${customQrUrl}" crossorigin="anonymous" onerror="this.parentElement.style.display='none'" alt="QR Code รับโอนเงิน" class="w-32 h-36 object-contain rounded-lg">
-                                <span class="text-[10px] font-bold text-indigo-700 mt-1">สแกน QR เพื่อชำระเงิน</span>
-                            </div>
-                            ` : (promptpayPayload ? `
-                            <!-- PromptPay QR Code Scan Box -->
-                            <div class="shrink-0 flex flex-col items-center justify-center bg-white p-2.5 rounded-xl border-2 border-indigo-100 shadow-xs">
-                                <div class="bg-[#003d6a] text-white text-[9px] font-bold px-2.5 py-0.5 rounded-t-md w-full text-center tracking-wider">THAI QR PAYMENT</div>
-                                <div class="p-1.5 bg-white">
-                                    <div class="promptpay-qr-canvas w-28 h-28 flex items-center justify-center" data-payload="${promptpayPayload}"></div>
-                                </div>
-                                <span class="text-[10px] font-bold text-indigo-700 mt-0.5">
-                                    ${settings.promptpayLockAmount ? `สแกนจ่าย ฿${formatMoney(netTotal)}` : 'สแกนพร้อมเพย์เพื่อโอน'}
-                                </span>
-                            </div>
-                            ` : '')}
-
-                            <div class="shrink-0 text-right self-end pb-1">
+                            <div class="shrink-0 text-right pb-1">
                                 <p class="text-slate-400">...........................................</p>
                                 <p class="text-slate-600 font-medium mt-1">ผู้รับเงิน / ผู้จัดการหอพัก</p>
                             </div>
@@ -2014,8 +1961,6 @@
                     printArea.innerHTML = occupiedRooms.map(r => generateInvoiceHTML(r.id)).join('');
                 }
             }
-
-            renderQrCodesInContainer(printArea);
 
             requestAnimationFrame(() => {
                 adjustInvoiceScale();
@@ -2490,39 +2435,10 @@
             document.getElementById('set-bank-account').value = s.bankAccount || '';
             document.getElementById('set-bank-holder').value = s.bankHolder || '';
             document.getElementById('set-due-note').value = s.dueNote || '';
-            document.getElementById('set-qr-image-url').value = (s.qrImage && !s.qrImage.startsWith('data:')) ? s.qrImage : '';
-            document.getElementById('set-promptpay-id').value = s.promptpayId || '';
-            document.getElementById('set-promptpay-lock-amount').checked = s.promptpayLockAmount !== false;
+            document.getElementById('set-admin-password').value = s.adminPassword || '123456';
+            document.getElementById('set-api-secret').value = s.apiSecret || 'MPLACE-2026-KEY';
 
-            updateSettingsQrPreview();
             renderSettingsRoomsTable();
-        }
-
-        function updateSettingsQrPreview() {
-            const box = document.getElementById('settings-qr-preview');
-            if (!box) return;
-            const qrUrl = document.getElementById('set-qr-image-url')?.value.trim() || '';
-            const ppId = document.getElementById('set-promptpay-id')?.value || appState.settings.promptpayId;
-
-            if (qrUrl) {
-                box.innerHTML = `<img src="${qrUrl}" alt="QR Preview" onerror="this.parentElement.innerHTML='<span class=\\'text-[10px] text-rose-500 text-center p-1\\'>โหลดรูปไม่ได้<br>เช็กชื่อไฟล์/ลิงก์</span>'" class="w-full h-full object-contain rounded-lg">`;
-                return;
-            }
-
-            const payload = generatePromptPayPayload(ppId, 0);
-            if (payload && typeof QRCode !== 'undefined') {
-                box.innerHTML = '';
-                new QRCode(box, {
-                    text: payload,
-                    width: 92,
-                    height: 92,
-                    colorDark: '#0f172a',
-                    colorLight: '#ffffff',
-                    correctLevel: QRCode.CorrectLevel.M
-                });
-            } else {
-                box.innerHTML = `<div class="text-center p-2 text-[10px] text-slate-400 leading-tight">วางลิงก์รูป QR<br>หรือเบอร์พร้อมเพย์</div>`;
-            }
         }
 
         function renderSettingsRoomsTable() {
@@ -2648,10 +2564,12 @@
                 bankAccount: document.getElementById('set-bank-account').value.trim(),
                 bankHolder: document.getElementById('set-bank-holder').value.trim(),
                 dueNote: document.getElementById('set-due-note').value.trim(),
-                promptpayId: document.getElementById('set-promptpay-id').value.trim(),
-                promptpayLockAmount: document.getElementById('set-promptpay-lock-amount').checked,
-                qrImage: document.getElementById('set-qr-image-url').value.trim()
+                adminPassword: document.getElementById('set-admin-password').value.trim() || '123456',
+                apiSecret: document.getElementById('set-api-secret').value.trim() || 'MPLACE-2026-KEY'
             };
+
+            localStorage.setItem(ADMIN_PASS_CACHE_KEY, appState.settings.adminPassword);
+            localStorage.setItem(API_SECRET_CACHE_KEY, appState.settings.apiSecret);
 
             updateUIHeaders();
             scheduleAutoSync('settings');
