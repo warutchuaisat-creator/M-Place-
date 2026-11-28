@@ -710,27 +710,28 @@
                             <input type="text" id="set-due-note" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
                         </div>
                         <div class="sm:col-span-2 pt-2">
-                            <label class="block text-sm font-medium text-slate-700 mb-1">สร้าง QR Code พร้อมเพย์อัตโนมัติ (สแกนได้จริง + ระบุยอดเงินตามบิล)</label>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ลิงก์รูปภาพ QR Code (URL จาก GitHub) หรือ รหัสพร้อมเพย์</label>
                             <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-indigo-50/50 p-4 rounded-xl border border-indigo-200">
-                                <div id="settings-qr-preview" class="w-28 h-28 bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
-                                    <!-- Live PromptPay QR Preview -->
+                                <div id="settings-qr-preview" class="w-28 h-28 bg-white p-1.5 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                                    <!-- Live QR Preview -->
                                 </div>
                                 <div class="space-y-2.5 flex-1 w-full">
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-indigo-800 mb-1">ลิงก์รูปภาพ QR Code (วาง URL รูปที่อัปโหลดขึ้น GitHub)</label>
+                                        <input type="text" id="set-qr-image-url" placeholder="https://warutchuaisat-creator.github.io/M-Place-/qr.jpg" oninput="onSettingsFieldChange(); updateSettingsQrPreview();" class="w-full px-3.5 py-2 rounded-xl border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-500 text-xs sm:text-sm font-mono text-indigo-700">
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                                         <div>
-                                            <label class="block text-xs font-semibold text-indigo-800 mb-1">เบอร์พร้อมเพย์ (10 หลัก) หรือ เลขบัตร ปชช. (13 หลัก)</label>
-                                            <input type="text" id="set-promptpay-id" maxlength="15" placeholder="เช่น 0891234567" oninput="onSettingsFieldChange(); updateSettingsQrPreview();" class="w-full px-3.5 py-2 rounded-xl border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-500 text-sm font-bold text-indigo-700">
+                                            <label class="block text-[11px] font-medium text-slate-600 mb-1">หรือกรอกเบอร์พร้อมเพย์ (กรณีไม่ใช้รูปภาพ)</label>
+                                            <input type="text" id="set-promptpay-id" maxlength="15" placeholder="เช่น 0891234567" oninput="onSettingsFieldChange(); updateSettingsQrPreview();" class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-indigo-500 text-xs font-semibold text-slate-700">
                                         </div>
                                         <div class="flex items-end pb-1">
                                             <label class="inline-flex items-center gap-2 cursor-pointer select-none">
                                                 <input type="checkbox" id="set-promptpay-lock-amount" checked onchange="onSettingsFieldChange()" class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">
-                                                <span class="text-xs font-medium text-slate-700">ล็อกยอดเงินตามบิลอัตโนมัติ</span>
+                                                <span class="text-xs font-medium text-slate-700">ล็อกยอดเงินตามบิล (เฉพาะพร้อมเพย์)</span>
                                             </label>
                                         </div>
                                     </div>
-                                    <p class="text-[11px] text-slate-600 leading-relaxed">
-                                        ✨ <b>ไม่ต้องอัปโหลดรูปภาพแล้ว!</b> เพียงกรอกเบอร์พร้อมเพย์ ระบบจะสร้างรหัสมาตรฐาน <b>Thai QR Payment (EMVCo)</b> ที่คมชัด 100% และไม่กินพื้นที่ Google Sheets (ซิงค์ผ่านตลอด)
-                                    </p>
                                 </div>
                             </div>
                         </div>
@@ -883,7 +884,7 @@
             dueNote: 'กรุณาชำระเงินภายในวันที่ 5 ของทุกเดือน หากเกินกำหนดมีค่าปรับวันละ 50 บาท',
             promptpayId: '',
             promptpayLockAmount: true,
-            qrImage: ''
+            qrImage: 'https://warutchuaisat-creator.github.io/M-Place-/qr.jpg'
         };
 
         const DEFAULT_ROOMS = [
@@ -1006,7 +1007,7 @@
                         elecRate: data.settings.elecRate !== undefined && data.settings.elecRate !== '' ? Number(data.settings.elecRate) : DEFAULT_SETTINGS.elecRate,
                         elecMin: data.settings.elecMin !== undefined && data.settings.elecMin !== '' ? Number(data.settings.elecMin) : DEFAULT_SETTINGS.elecMin,
                         waterRate: data.settings.waterRate !== undefined && data.settings.waterRate !== '' ? Number(data.settings.waterRate) : DEFAULT_SETTINGS.waterRate,
-                        promptpayLockAmount: data.settings.promptpayLockAmount === undefined ? true : (data.settings.promptpayLockAmount === true || String(data.settings.promptpayLockAmount).toLowerCase() === 'true')
+                        qrImage: data.settings.qrImage !== undefined && data.settings.qrImage !== '' ? String(data.settings.qrImage) : DEFAULT_SETTINGS.qrImage
                     };
                 }
 
@@ -1085,8 +1086,9 @@
             }
 
             try {
-                // ล้างข้อมูลภาพเก่าออกเพื่อไม่ให้เกินขีดจำกัดเซลล์ของ Google Sheets (ใช้ PromptPay QR Code ที่สร้างด้วยโค้ดแทน)
-                const safeSettings = { ...appState.settings, qrImage: '' };
+                // เก็บเฉพาะลิงก์ URL (ไม่เก็บ Base64 ขนาดใหญ่) ทำให้ซิงค์ผ่าน Google Sheets ได้ 100%
+                const cleanQrUrl = (appState.settings.qrImage || '').startsWith('data:') ? '' : (appState.settings.qrImage || '');
+                const safeSettings = { ...appState.settings, qrImage: cleanQrUrl };
 
                 const payload = {
                     action: 'saveAll',
@@ -1801,8 +1803,9 @@
             const typeInfo = getBillTypeInfo(selectedBillType);
             const netTotal = getAmountByBillType(calc, selectedBillType);
             const todayStr = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+            const customQrUrl = (settings.qrImage && !settings.qrImage.startsWith('data:')) ? settings.qrImage.trim() : '';
             const qrAmount = settings.promptpayLockAmount ? netTotal : 0;
-            const promptpayPayload = generatePromptPayPayload(settings.promptpayId, qrAmount);
+            const promptpayPayload = !customQrUrl ? generatePromptPayPayload(settings.promptpayId, qrAmount) : null;
 
             let rowIndex = 1;
             let rowsHtml = '';
@@ -1933,7 +1936,13 @@
                                 <p class="text-rose-600 font-medium pt-1">${settings.dueNote}</p>
                             </div>
 
-                            ${promptpayPayload ? `
+                            ${customQrUrl ? `
+                            <!-- Custom Uploaded QR Image from GitHub -->
+                            <div class="shrink-0 flex flex-col items-center justify-center bg-white p-2 rounded-xl border-2 border-indigo-100 shadow-xs">
+                                <img src="${customQrUrl}" crossorigin="anonymous" alt="QR Code รับโอนเงิน" class="w-32 h-36 object-contain rounded-lg">
+                                <span class="text-[10px] font-bold text-indigo-700 mt-1">สแกน QR เพื่อชำระเงิน</span>
+                            </div>
+                            ` : (promptpayPayload ? `
                             <!-- PromptPay QR Code Scan Box -->
                             <div class="shrink-0 flex flex-col items-center justify-center bg-white p-2.5 rounded-xl border-2 border-indigo-100 shadow-xs">
                                 <div class="bg-[#003d6a] text-white text-[9px] font-bold px-2.5 py-0.5 rounded-t-md w-full text-center tracking-wider">THAI QR PAYMENT</div>
@@ -1944,7 +1953,7 @@
                                     ${settings.promptpayLockAmount ? `สแกนจ่าย ฿${formatMoney(netTotal)}` : 'สแกนพร้อมเพย์เพื่อโอน'}
                                 </span>
                             </div>
-                            ` : ''}
+                            ` : '')}
 
                             <div class="shrink-0 text-right self-end pb-1">
                                 <p class="text-slate-400">...........................................</p>
@@ -2480,11 +2489,54 @@
             document.getElementById('set-bank-account').value = s.bankAccount || '';
             document.getElementById('set-bank-holder').value = s.bankHolder || '';
             document.getElementById('set-due-note').value = s.dueNote || '';
+            document.getElementById('set-qr-image-url').value = (s.qrImage && !s.qrImage.startsWith('data:')) ? s.qrImage : '';
             document.getElementById('set-promptpay-id').value = s.promptpayId || '';
             document.getElementById('set-promptpay-lock-amount').checked = s.promptpayLockAmount !== false;
 
             updateSettingsQrPreview();
             renderSettingsRoomsTable();
+        }
+
+        function updateSettingsQrPreview() {
+            const box = document.getElementById('settings-qr-preview');
+            if (!box) return;
+            const qrUrl = document.getElementById('set-qr-image-url')?.value.trim() || '';
+            const ppId = document.getElementById('set-promptpay-id')?.value || appState.settings.promptpayId;
+
+            if (qrUrl) {
+                box.innerHTML = `<img src="${qrUrl}" alt="QR Preview" onerror="this.parentElement.innerHTML='<span class=\\'text-[10px] text-rose-500 text-center p-1\\'>โหลดรูปไม่ได้<br>เช็กชื่อไฟล์/ลิงก์</span>'" class="w-full h-full object-contain rounded-lg">`;
+                return;
+            }
+
+            const payload = generatePromptPayPayload(ppId, 0);
+            if (payload && typeof QRCode !== 'undefined') {
+                box.innerHTML = '';
+                new QRCode(box, {
+                    text: payload,
+                    width: 92,
+                    height: 92,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } else {
+                box.innerHTML = `<div class="text-center p-2 text-[10px] text-slate-400 leading-tight">วางลิงก์รูป QR<br>หรือเบอร์พร้อมเพย์</div>`;
+            }
+        }
+
+        function useDefaultGithubQrUrl() {
+            const defaultUrl = 'https://warutchuaisat-creator.github.io/M-Place-/qr.jpg';
+            document.getElementById('set-qr-url').value = defaultUrl;
+            onSettingsFieldChange();
+            updateSettingsQrPreview();
+            showToast('ใส่ลิงก์รูปภาพ GitHub (/qr.jpg) แล้ว', 'success');
+        }
+
+        function clearQrUrl() {
+            document.getElementById('set-qr-url').value = '';
+            onSettingsFieldChange();
+            updateSettingsQrPreview();
+            showToast('ล้างลิงก์รูป QR Code แล้ว', 'info');
         }
 
         function updateSettingsQrPreview() {
@@ -2633,7 +2685,7 @@
                 dueNote: document.getElementById('set-due-note').value.trim(),
                 promptpayId: document.getElementById('set-promptpay-id').value.trim(),
                 promptpayLockAmount: document.getElementById('set-promptpay-lock-amount').checked,
-                qrImage: ''
+                qrImage: document.getElementById('set-qr-image-url').value.trim()
             };
 
             updateUIHeaders();
