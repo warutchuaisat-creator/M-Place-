@@ -1803,7 +1803,8 @@
             const typeInfo = getBillTypeInfo(selectedBillType);
             const netTotal = getAmountByBillType(calc, selectedBillType);
             const todayStr = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
-            const customQrUrl = (settings.qrImage && !settings.qrImage.startsWith('data:')) ? settings.qrImage.trim() : '';
+            const rawQr = (settings.qrImage && !settings.qrImage.startsWith('data:')) ? settings.qrImage.trim() : '';
+            const customQrUrl = rawQr || './qr.jpg';
             const qrAmount = settings.promptpayLockAmount ? netTotal : 0;
             const promptpayPayload = !customQrUrl ? generatePromptPayPayload(settings.promptpayId, qrAmount) : null;
 
@@ -1939,7 +1940,7 @@
                             ${customQrUrl ? `
                             <!-- Custom Uploaded QR Image from GitHub -->
                             <div class="shrink-0 flex flex-col items-center justify-center bg-white p-2 rounded-xl border-2 border-indigo-100 shadow-xs">
-                                <img src="${customQrUrl}" crossorigin="anonymous" alt="QR Code รับโอนเงิน" class="w-32 h-36 object-contain rounded-lg">
+                                <img src="${customQrUrl}" crossorigin="anonymous" onerror="this.parentElement.style.display='none'" alt="QR Code รับโอนเงิน" class="w-32 h-36 object-contain rounded-lg">
                                 <span class="text-[10px] font-bold text-indigo-700 mt-1">สแกน QR เพื่อชำระเงิน</span>
                             </div>
                             ` : (promptpayPayload ? `
