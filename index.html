@@ -16,6 +16,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <!-- Chart.js สำหรับสร้างกราฟสรุปรายปี -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- QRCode.js สำหรับสร้าง PromptPay QR Code คมชัดระดับมาตรฐานธนาคาร -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
     <style>
         body {
@@ -34,6 +36,14 @@
             scrollbar-width: none;
         }
 
+        /* กำหนดขนาดกระดาษบิลให้คงที่แบบมาตรฐาน (ไม่ล้น/ไม่หดเบี้ยวบนมือถือ) */
+        .invoice-paper {
+            width: 680px !important;
+            min-width: 680px !important;
+            max-width: 680px !important;
+            box-sizing: border-box;
+        }
+
         /* การตั้งค่าสำหรับการสั่งพิมพ์ (Print / Save as PDF) */
         @media print {
             body * {
@@ -48,15 +58,32 @@
                 overflow: visible !important;
                 display: block !important;
             }
+            #invoice-scroll-wrapper {
+                padding: 0 !important;
+                overflow: visible !important;
+                display: block !important;
+            }
             #print-area {
                 position: absolute;
                 left: 0;
                 top: 0;
-                width: 100%;
+                width: 100% !important;
                 max-width: 100% !important;
-                padding: 0;
-                margin: 0;
+                padding: 0 !important;
+                margin: 0 !important;
                 background: white !important;
+                transform: none !important;
+            }
+            .invoice-scale-box {
+                width: 100% !important;
+                height: auto !important;
+                margin: 0 !important;
+            }
+            .invoice-paper {
+                width: 100% !important;
+                min-width: 100% !important;
+                max-width: 100% !important;
+                transform: none !important;
             }
             .no-print {
                 display: none !important;
@@ -682,35 +709,105 @@
                             <label class="block text-sm font-medium text-slate-700 mb-1">กำหนดชำระเงิน (ข้อความท้ายบิล)</label>
                             <input type="text" id="set-due-note" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
                         </div>
+                        <div class="sm:col-span-2 pt-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">สร้าง QR Code พร้อมเพย์อัตโนมัติ (สแกนได้จริง + ระบุยอดเงินตามบิล)</label>
+                            <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-indigo-50/50 p-4 rounded-xl border border-indigo-200">
+                                <div id="settings-qr-preview" class="w-28 h-28 bg-white p-2 rounded-xl border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 shadow-xs">
+                                    <!-- Live PromptPay QR Preview -->
+                                </div>
+                                <div class="space-y-2.5 flex-1 w-full">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-xs font-semibold text-indigo-800 mb-1">เบอร์พร้อมเพย์ (10 หลัก) หรือ เลขบัตร ปชช. (13 หลัก)</label>
+                                            <input type="text" id="set-promptpay-id" maxlength="15" placeholder="เช่น 0891234567" oninput="onSettingsFieldChange(); updateSettingsQrPreview();" class="w-full px-3.5 py-2 rounded-xl border border-indigo-300 bg-white focus:ring-2 focus:ring-indigo-500 text-sm font-bold text-indigo-700">
+                                        </div>
+                                        <div class="flex items-end pb-1">
+                                            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                                                <input type="checkbox" id="set-promptpay-lock-amount" checked onchange="onSettingsFieldChange()" class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500">
+                                                <span class="text-xs font-medium text-slate-700">ล็อกยอดเงินตามบิลอัตโนมัติ</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <p class="text-[11px] text-slate-600 leading-relaxed">
+                                        ✨ <b>ไม่ต้องอัปโหลดรูปภาพแล้ว!</b> เพียงกรอกเบอร์พร้อมเพย์ ระบบจะสร้างรหัสมาตรฐาน <b>Thai QR Payment (EMVCo)</b> ที่คมชัด 100% และไม่กินพื้นที่ Google Sheets (ซิงค์ผ่านตลอด)
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
-                <div class="pt-4 border-t border-slate-100 flex justify-between items-center">
-                    <span class="text-xs text-slate-400">ระบบจะบันทึกและซิงค์อัตโนมัติหลังหยุดพิมพ์ 1.5 วินาที</span>
-                    <button onclick="flushAutoSyncNow()" class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm">
+                <!-- Auto-sync footer -->
+                <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-3">
+                    <span class="text-xs text-slate-500">✨ ระบบบันทึกอัตโนมัติทำงานอยู่: แก้ไขเสร็จรอ 1.5 วินาที ระบบจะซิงค์ขึ้น Google Sheets เอง</span>
+                    <button onclick="flushAutoSyncNow()" class="w-full sm:w-auto flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm">
                         <i data-lucide="cloud-upload" class="w-4 h-4"></i>
-                        <span>ซิงค์ข้อมูลทันที</span>
+                        <span>ซิงค์ลง Sheet ทันที</span>
                     </button>
                 </div>
             </div>
         </section>
-
     </main>
 
-    <!-- ==================== MODAL: EDIT TENANT & ROOM ==================== -->
-    <div id="modal-edit-room" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-5">
-            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 class="text-lg font-bold text-slate-800">แก้ไขข้อมูล <span id="edit-room-title" class="text-indigo-600">ห้อง 101</span></h3>
-                <button onclick="closeEditRoomModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg">
+    <!-- ==================== INVOICE PREVIEW MODAL ==================== -->
+    <div id="modal-invoice" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 hidden flex flex-col">
+        <!-- Modal Top Action Bar -->
+        <div class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap justify-between items-center gap-2 shadow-sm no-print">
+            <div class="flex items-center gap-2">
+                <button onclick="closeInvoiceModal()" class="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
+                <div>
+                    <h3 id="modal-invoice-title" class="font-bold text-slate-800 text-sm sm:text-base">ใบแจ้งหนี้ ห้อง 101</h3>
+                    <p class="text-xs text-slate-500">เลือกประเภทบิลและดาวน์โหลดส่งให้ลูกบ้านได้ทันที</p>
+                </div>
+            </div>
+
+            <!-- Modal Bill Type Switcher -->
+            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto max-w-full">
+                <button onclick="changeModalBillType('ALL')" data-mtype="ALL" class="modal-btype-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition whitespace-nowrap">บิลรวม</button>
+                <button onclick="changeModalBillType('ELECTRIC')" data-mtype="ELECTRIC" class="modal-btype-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white transition whitespace-nowrap">ค่าไฟ</button>
+                <button onclick="changeModalBillType('WATER')" data-mtype="WATER" class="modal-btype-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white transition whitespace-nowrap">ค่าน้ำ</button>
+                <button onclick="changeModalBillType('RENT')" data-mtype="RENT" class="modal-btype-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white transition whitespace-nowrap">ค่าห้อง</button>
+            </div>
+
+            <!-- Export Actions -->
+            <div class="flex items-center gap-2">
+                <button onclick="copyBillToLine()" id="btn-copy-line" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-xs">
+                    <i data-lucide="message-square" class="w-4 h-4"></i>
+                    <span>คัดลอกส่ง LINE</span>
+                </button>
+                <button onclick="downloadBillAsImage()" id="btn-download-png" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-xs">
+                    <i data-lucide="image" class="w-4 h-4"></i>
+                    <span id="btn-download-png-text">โหลดรูป (PNG)</span>
+                </button>
+                <button onclick="printInvoiceModal()" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-xs">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>พิมพ์ / PDF</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Scrollable Invoice Paper Container -->
+        <div id="invoice-scroll-wrapper" class="flex-1 overflow-y-auto p-3 sm:p-8 flex justify-center items-start bg-slate-800/40">
+            <div id="print-area" class="flex flex-col items-center space-y-6">
+                <!-- Invoice paper(s) injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== EDIT ROOM / TENANT MODAL ==================== -->
+    <div id="modal-edit-room" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-lg text-slate-800">จัดการข้อมูล <span id="edit-room-title" class="text-indigo-600">ห้อง 101</span></h3>
+                <button onclick="closeEditRoomModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
 
             <div class="space-y-4">
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">สถานะห้องพัก</label>
-                    <select id="edit-room-status" onchange="toggleTenantFields()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
+                    <select id="edit-room-status" onchange="toggleTenantFields()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium">
                         <option value="occupied">มีผู้เช่า (Occupied)</option>
                         <option value="vacant">ห้องว่าง (Vacant)</option>
                     </select>
@@ -719,89 +816,42 @@
                 <div id="tenant-fields-group" class="space-y-4">
                     <div>
                         <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-นามสกุล ผู้เช่า</label>
-                        <input type="text" id="edit-tenant-name" placeholder="ระบุชื่อผู้เช่า" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
+                        <input type="text" id="edit-tenant-name" placeholder="ระบุชื่อผู้เช่า" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">เบอร์โทรศัพท์</label>
-                        <input type="text" id="edit-tenant-phone" placeholder="08X-XXX-XXXX" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนผู้พักอาศัย (คน)</label>
-                        <input type="number" min="1" max="10" id="edit-room-occupants" value="1" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-sm font-semibold text-blue-600">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">เบอร์โทรศัพท์</label>
+                            <input type="text" id="edit-tenant-phone" placeholder="08x-xxx-xxxx" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนผู้พัก (คน)</label>
+                            <input type="number" min="1" max="20" id="edit-room-occupants" class="w-full px-3.5 py-2.5 rounded-xl border border-blue-300 bg-blue-50/40 text-sm font-bold text-blue-700">
+                        </div>
                     </div>
                 </div>
 
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">ค่าเช่าห้องรายเดือน (บาท)</label>
-                    <input type="number" id="edit-room-rent" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-indigo-600">
-                </div>
-
-                <div class="grid grid-cols-1 gap-3 pt-2 border-t border-slate-100">
+                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                     <div>
-                        <label class="block text-xs font-medium text-slate-600 mb-1">มิเตอร์ไฟตั้งต้น (prevElec)</label>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">ค่าเช่าห้อง (บาท/เดือน)</label>
+                        <input type="number" id="edit-room-rent" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">มิเตอร์ไฟตั้งต้น</label>
                         <input type="number" id="edit-room-prev-elec" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
                     </div>
                 </div>
             </div>
 
             <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button onclick="closeEditRoomModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition">ยกเลิก</button>
-                <button onclick="saveRoomDetails()" class="px-5 py-2 text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition shadow-sm">บันทึกและซิงค์</button>
+                <button onclick="closeEditRoomModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 text-sm font-medium hover:bg-slate-50">ยกเลิก</button>
+                <button onclick="saveRoomDetails()" class="px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 shadow-sm">บันทึก & ซิงค์ลง Sheet</button>
             </div>
         </div>
     </div>
 
-    <!-- ==================== MODAL: INVOICE PREVIEW & EXPORT ==================== -->
-    <div id="modal-invoice" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex flex-col">
-        <!-- Modal Top Toolbar (No Print) -->
-        <div class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap justify-between items-center gap-3 no-print shadow-sm">
-            <div class="flex items-center gap-3">
-                <button onclick="closeInvoiceModal()" class="p-2 hover:bg-slate-100 rounded-xl text-slate-600 transition">
-                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
-                </button>
-                <div>
-                    <h3 class="font-bold text-slate-800 text-sm sm:text-base" id="modal-invoice-title">ใบแจ้งหนี้ห้อง 101</h3>
-                    <p class="text-xs text-slate-500">เลือกประเภทบิลและรูปแบบการดาวน์โหลด</p>
-                </div>
-            </div>
-
-            <!-- Quick Type Switcher inside Modal -->
-            <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl overflow-x-auto max-w-full">
-                <button onclick="changeModalBillType('ALL')" data-modal-type="ALL" class="modal-type-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">บิลรวม</button>
-                <button onclick="changeModalBillType('ELECTRIC')" data-modal-type="ELECTRIC" class="modal-type-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">เฉพาะค่าไฟ</button>
-                <button onclick="changeModalBillType('WATER')" data-modal-type="WATER" class="modal-type-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">เฉพาะค่าน้ำ</button>
-                <button onclick="changeModalBillType('RENT')" data-modal-type="RENT" class="modal-type-btn px-3 py-1.5 rounded-lg text-xs font-medium transition">เฉพาะค่าห้อง</button>
-            </div>
-
-            <!-- Export Actions -->
-            <div class="flex items-center gap-2">
-                <button id="btn-copy-line" onclick="copyBillToLine()" class="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm">
-                    <i data-lucide="message-circle" class="w-4 h-4"></i>
-                    <span class="hidden sm:inline">คัดลอกส่ง LINE</span>
-                </button>
-                <button id="btn-download-png" onclick="downloadBillAsImage()" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm">
-                    <i data-lucide="image" class="w-4 h-4"></i>
-                    <span>โหลดรูป (PNG)</span>
-                </button>
-                <button onclick="printInvoiceModal()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm">
-                    <i data-lucide="printer" class="w-4 h-4"></i>
-                    <span>พิมพ์ / PDF</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Scrollable Invoice Preview Container -->
-        <div id="invoice-scroll-wrapper" class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center items-start bg-slate-200/70">
-            <div id="print-area" class="w-full max-w-2xl space-y-8">
-                <!-- Invoice Paper(s) rendered here -->
-            </div>
-        </div>
-    </div>
-
-    <!-- JavaScript Application Logic -->
+    <!-- ==================== JAVASCRIPT LOGIC ==================== -->
     <script>
-        // ==================== CONFIGURATION & GOOGLE SHEETS API ====================
-        const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyW0TDEznFqouTIY7gcEMtd_jyznZruqBMnhV65omKfYS2hnWNz7PEpzjcy1g41u5bwpg/exec';
+        const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyW0TDEznFqouTIY7gcEMtd_jyznZruqBMnhV65omKfYS2hnWNz7PEpzjcy1g41u5bwpg/exec';
         const URL_STORAGE_KEY = 'dorm_gas_api_url_v1';
 
         const MONTH_NAMES = {
@@ -819,41 +869,43 @@
         const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
         const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
-        // โครงสร้างข้อมูลเริ่มต้น 9 ห้อง (ตรงตาม Schema ของ Google Sheets: Settings, Rooms, Records)
         const DEFAULT_SETTINGS = {
             dormName: 'หอพักสุขสบาย เรสซิเดนซ์',
             dormAddress: '123/45 หมู่ 5 ต.ดีลัง อ.พัฒนานิคม จ.ลพบุรี 15140',
             dormPhone: '089-123-4567',
             elecRate: 7,
             elecMin: 150,
-            waterRate: 50, // อัตราค่าน้ำต่อคน (บาท/คน/เดือน)
+            waterRate: 50,
             waterMin: 0,
-            bankName: 'ธนาคารกสิกรไทย (KBank)',
-            bankAccount: '012-3-45678-9',
-            bankHolder: 'นายสมชาย ใจดี (เจ้าของหอพัก)',
-            dueNote: 'กรุณาชำระเงินภายในวันที่ 5 ของทุกเดือน หากเกินกำหนดมีค่าปรับวันละ 50 บาท'
+            bankName: 'ธนาคารกรุงไทย (พร้อมเพย์)',
+            bankAccount: 'สแกน QR Code ด้านขวา',
+            bankHolder: 'ภานุวัฒน์ จูชูเกตุ',
+            dueNote: 'กรุณาชำระเงินภายในวันที่ 5 ของทุกเดือน หากเกินกำหนดมีค่าปรับวันละ 50 บาท',
+            promptpayId: '',
+            promptpayLockAmount: true,
+            qrImage: ''
         };
 
         const DEFAULT_ROOMS = [
-            { id: '101', name: 'ห้อง 101', tenant: 'คุณกิตติพงษ์ รักเรียน', phone: '081-234-5678', status: 'occupied', rent: 3500, prevElec: 1350, prevWater: 1 },
-            { id: '102', name: 'ห้อง 102', tenant: 'คุณสุดารัตน์ ใจงาม', phone: '082-345-6789', status: 'occupied', rent: 3500, prevElec: 2100, prevWater: 2 },
-            { id: '103', name: 'ห้อง 103', tenant: 'คุณณัฐวุฒิ มั่นคง', phone: '083-456-7890', status: 'occupied', rent: 3500, prevElec: 1880, prevWater: 1 },
-            { id: '104', name: 'ห้อง 104', tenant: 'คุณปิยะธิดา สดใส', phone: '084-567-8901', status: 'occupied', rent: 3800, prevElec: 3050, prevWater: 2 },
-            { id: '105', name: 'ห้อง 105', tenant: '', phone: '', status: 'vacant', rent: 3800, prevElec: 1100, prevWater: 0 },
-            { id: '106', name: 'ห้อง 106', tenant: 'คุณธนากร เจริญสุข', phone: '086-789-0123', status: 'occupied', rent: 3800, prevElec: 2620, prevWater: 1 },
-            { id: '107', name: 'ห้อง 107', tenant: 'คุณวรรณิศา พาเพลิน', phone: '087-890-1234', status: 'occupied', rent: 4000, prevElec: 1750, prevWater: 2 },
-            { id: '108', name: 'ห้อง 108', tenant: 'คุณเอกชัย ชนะเลิศ', phone: '088-901-2345', status: 'occupied', rent: 4000, prevElec: 2950, prevWater: 1 },
-            { id: '109', name: 'ห้อง 109', tenant: 'คุณชลธิชา แสนดี', phone: '089-012-3456', status: 'occupied', rent: 4200, prevElec: 1530, prevWater: 1 }
+            { id: '101', name: 'ห้อง 101', tenant: 'นายสมชาย ใจดี', phone: '081-234-5678', status: 'occupied', rent: 3500, prevElec: 1420, prevWater: 1 },
+            { id: '102', name: 'ห้อง 102', tenant: 'นางสาวสมหญิง รักเรียน', phone: '082-345-6789', status: 'occupied', rent: 3500, prevElec: 2150, prevWater: 1 },
+            { id: '103', name: 'ห้อง 103', tenant: 'นายวิชัย มั่งคั่ง', phone: '083-456-7890', status: 'occupied', rent: 3500, prevElec: 980, prevWater: 2 },
+            { id: '104', name: 'ห้อง 104', tenant: '', phone: '', status: 'vacant', rent: 3500, prevElec: 540, prevWater: 0 },
+            { id: '105', name: 'ห้อง 105', tenant: 'นางสาวนภา สดใส', phone: '085-678-9012', status: 'occupied', rent: 3800, prevElec: 3120, prevWater: 1 },
+            { id: '106', name: 'ห้อง 106', tenant: 'นายธนากร ศรีสุข', phone: '086-789-0123', status: 'occupied', rent: 3800, prevElec: 1890, prevWater: 2 },
+            { id: '107', name: 'ห้อง 107', tenant: 'นางสาวกานดา พาเพลิน', phone: '087-890-1234', status: 'occupied', rent: 3800, prevElec: 2740, prevWater: 1 },
+            { id: '108', name: 'ห้อง 108', tenant: '', phone: '', status: 'vacant', rent: 4000, prevElec: 1100, prevWater: 0 },
+            { id: '109', name: 'ห้อง 109', tenant: 'นายเอกพล คนขยัน', phone: '089-012-3456', status: 'occupied', rent: 4000, prevElec: 4210, prevWater: 2 }
         ];
 
-        // Global Application State
         let appState = {
-            apiUrl: localStorage.getItem(URL_STORAGE_KEY) || DEFAULT_GAS_URL,
+            apiUrl: localStorage.getItem(URL_STORAGE_KEY) || DEFAULT_API_URL,
             currentPeriod: '2026-11',
             selectedBillType: 'ALL',
             settings: { ...DEFAULT_SETTINGS },
             rooms: JSON.parse(JSON.stringify(DEFAULT_ROOMS)),
-            records: {} // Key format: "YYYY-MM_roomId" -> { recordKey, month, roomId, prevElec, currElec, prevWater, currWater, otherFee, otherNote, rent, paid }
+            records: {},
+            isSheetEmpty: false
         };
 
         let currentEditingRoomId = null;
@@ -863,121 +915,231 @@
         let roomChartInstance = null;
         let isChartStacked = true;
 
-        // Auto-Save & Auto-Sync Debounce State
         let autoSyncTimer = null;
-        let isSyncInFlight = false;
-        let hasPendingChanges = false;
-        const AUTO_SYNC_DELAY_MS = 1500;
+        let isSyncingNow = false;
+        let hasPendingAutoSync = false;
 
-        // ==================== UI LOADING & SYNC STATUS HELPERS ====================
-        function showLoading(show, title = 'กำลังเชื่อมต่อ Google Sheets...', subtitle = 'กรุณารอสักครู่') {
+        // ==================== LOADING & SYNC UI HELPERS ====================
+        function setLoadingOverlay(show, title = 'กำลังเชื่อมต่อ Google Sheets...', subtitle = 'กรุณารอสักครู่ ระบบกำลังดึงข้อมูลล่าสุด') {
             const overlay = document.getElementById('loading-overlay');
-            document.getElementById('loading-title').textContent = title;
-            document.getElementById('loading-subtitle').textContent = subtitle;
+            if (!overlay) return;
             if (show) {
+                document.getElementById('loading-title').textContent = title;
+                document.getElementById('loading-subtitle').textContent = subtitle;
                 overlay.classList.remove('hidden');
             } else {
                 overlay.classList.add('hidden');
             }
         }
 
-        function setSyncStatus(state, customText = '') {
+        function setSyncBadge(status, text) {
             const badge = document.getElementById('sync-status-badge');
-            const meterIndicator = document.getElementById('meter-autosync-indicator');
-            const settingsIndicator = document.getElementById('settings-autosync-indicator');
-            const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const meterInd = document.getElementById('meter-autosync-indicator');
+            const setInd = document.getElementById('settings-autosync-indicator');
+            if (!badge) return;
 
-            if (state === 'dirty') {
-                badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
-                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span><span>กำลังแก้ไข (รอซิงค์อัตโนมัติ...)</span>`;
-                if (meterIndicator) {
-                    meterIndicator.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200';
-                    meterIndicator.innerHTML = `<span>⏳ กำลังรอหยุดพิมพ์เพื่อซิงค์ลง Sheet อัตโนมัติ...</span>`;
+            if (status === 'syncing') {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200';
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span><span>${text || 'กำลังซิงค์...'}</span>`;
+                if (meterInd) {
+                    meterInd.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200';
+                    meterInd.innerHTML = `<span>⏳ ${text || 'กำลังซิงค์ลง Sheet...'}</span>`;
                 }
-                if (settingsIndicator) {
-                    settingsIndicator.className = 'text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200';
-                    settingsIndicator.textContent = '⏳ กำลังแก้ไข (รอซิงค์...)';
+                if (setInd) setInd.textContent = `⏳ ${text || 'กำลังซิงค์...'}`;
+            } else if (status === 'pending') {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200';
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span><span>${text || 'รอซิงค์อัตโนมัติ...'}</span>`;
+                if (meterInd) {
+                    meterInd.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200';
+                    meterInd.innerHTML = `<span>✏️ แก้ไขแล้ว (จะซิงค์อัตโนมัติใน 1.5 วิ...)</span>`;
                 }
-            } else if (state === 'syncing') {
-                badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200';
-                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-ping"></span><span>กำลังซิงค์อัตโนมัติ...</span>`;
-                if (meterIndicator) {
-                    meterIndicator.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200';
-                    meterIndicator.innerHTML = `<span>🔄 กำลังส่งข้อมูลขึ้น Google Sheets...</span>`;
+                if (setInd) setInd.textContent = '✏️ รอซิงค์อัตโนมัติ...';
+            } else if (status === 'error') {
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>${text || 'ซิงค์ไม่สำเร็จ'}</span>`;
+                if (meterInd) {
+                    meterInd.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200';
+                    meterInd.innerHTML = `<span>⚠️ ซิงค์ไม่สำเร็จ กด "ซิงค์ลง Sheet ทันที"</span>`;
                 }
-                if (settingsIndicator) {
-                    settingsIndicator.className = 'text-xs font-medium text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200';
-                    settingsIndicator.textContent = '🔄 กำลังซิงค์อัตโนมัติ...';
+                if (setInd) setInd.textContent = '⚠️ ซิงค์ไม่สำเร็จ';
+            } else {
+                const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                badge.className = 'inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>ซิงค์แล้ว (${timeStr})</span>`;
+                if (meterInd) {
+                    meterInd.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200';
+                    meterInd.innerHTML = `<span>✅ บันทึกและซิงค์ลง Google Sheets แล้ว (${timeStr})</span>`;
                 }
-            } else if (state === 'synced') {
-                const label = customText || `ซิงค์กับ Google Sheets แล้ว (${timeStr})`;
-                badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
-                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>${label}</span>`;
-                if (meterIndicator) {
-                    meterIndicator.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200';
-                    meterIndicator.innerHTML = `<span>✅ บันทึกและซิงค์ลง Sheet เรียบร้อย (${timeStr})</span>`;
-                }
-                if (settingsIndicator) {
-                    settingsIndicator.className = 'text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200';
-                    settingsIndicator.textContent = `✅ ซิงค์ล่าสุด ${timeStr}`;
-                }
-            } else if (state === 'offline') {
-                badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200';
-                badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>ยังไม่ได้ซิงค์ / Sheet ว่าง</span>`;
+                if (setInd) setInd.textContent = `✅ ซิงค์ล่าสุด ${timeStr}`;
             }
         }
 
-        // ==================== AUTO-SAVE & AUTO-SYNC ENGINE (DEBOUNCE) ====================
-        function scheduleAutoSync(source = 'general') {
-            hasPendingChanges = true;
-            setSyncStatus('dirty');
-
-            if (autoSyncTimer) {
-                clearTimeout(autoSyncTimer);
-            }
-
-            autoSyncTimer = setTimeout(() => {
-                executeBackgroundAutoSync();
-            }, AUTO_SYNC_DELAY_MS);
+        // ==================== GOOGLE SHEETS API (GET & POST) ====================
+        async function initApp() {
+            lucide.createIcons();
+            await fetchFromGoogleSheets();
         }
 
-        async function executeBackgroundAutoSync() {
-            if (isSyncInFlight) {
-                // หากกำลังส่งรอบก่อนหน้าอยู่ ให้รออีก 800ms แล้วส่งรอบล่าสุดตามไป
-                autoSyncTimer = setTimeout(executeBackgroundAutoSync, 800);
-                return;
-            }
+        async function fetchFromGoogleSheets() {
+            setLoadingOverlay(true, 'กำลังเชื่อมต่อ Google Sheets...', 'ดึงข้อมูลห้องพัก เลขมิเตอร์ และการตั้งค่าล่าสุด');
+            setSyncBadge('syncing', 'กำลังโหลด...');
 
-            const url = appState.apiUrl.trim();
-            if (!url) return;
-
-            isSyncInFlight = true;
-            hasPendingChanges = false;
-            setSyncStatus('syncing');
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 12000); // ป้องกันหน้าโหลดค้างเกิน 12 วินาที
 
             try {
-                await fetch(url, {
+                const response = await fetch(appState.apiUrl, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+
+                // 1. Settings
+                if (data.settings && Object.keys(data.settings).length > 0) {
+                    appState.settings = {
+                        ...DEFAULT_SETTINGS,
+                        ...data.settings,
+                        elecRate: data.settings.elecRate !== undefined && data.settings.elecRate !== '' ? Number(data.settings.elecRate) : DEFAULT_SETTINGS.elecRate,
+                        elecMin: data.settings.elecMin !== undefined && data.settings.elecMin !== '' ? Number(data.settings.elecMin) : DEFAULT_SETTINGS.elecMin,
+                        waterRate: data.settings.waterRate !== undefined && data.settings.waterRate !== '' ? Number(data.settings.waterRate) : DEFAULT_SETTINGS.waterRate,
+                        promptpayLockAmount: data.settings.promptpayLockAmount === undefined ? true : (data.settings.promptpayLockAmount === true || String(data.settings.promptpayLockAmount).toLowerCase() === 'true')
+                    };
+                }
+
+                // 2. Rooms
+                if (data.rooms && Array.isArray(data.rooms) && data.rooms.length > 0) {
+                    appState.rooms = data.rooms.map(r => ({
+                        id: String(r.id),
+                        name: r.name || `ห้อง ${r.id}`,
+                        tenant: r.tenant || '',
+                        phone: r.phone || '',
+                        status: r.status === 'vacant' ? 'vacant' : 'occupied',
+                        rent: Number(r.rent) || 0,
+                        prevElec: Number(r.prevElec) || 0,
+                        prevWater: Number(r.prevWater) || 0
+                    }));
+                    appState.isSheetEmpty = false;
+                } else {
+                    appState.rooms = JSON.parse(JSON.stringify(DEFAULT_ROOMS));
+                    appState.isSheetEmpty = true;
+                }
+
+                // 3. Records
+                appState.records = {};
+                if (data.records && typeof data.records === 'object') {
+                    for (const key in data.records) {
+                        const rec = data.records[key];
+                        appState.records[key] = {
+                            recordKey: key,
+                            month: rec.month || key.split('_')[0],
+                            roomId: String(rec.roomId || key.split('_')[1]),
+                            prevElec: Number(rec.prevElec) || 0,
+                            currElec: Number(rec.currElec) || 0,
+                            prevWater: Number(rec.prevWater) || 0,
+                            currWater: Number(rec.currWater) || 0,
+                            otherFee: Number(rec.otherFee) || 0,
+                            otherNote: rec.otherNote || '',
+                            rent: Number(rec.rent) || 0,
+                            paid: rec.paid === true || String(rec.paid).toLowerCase() === 'true'
+                        };
+                    }
+                }
+
+                document.getElementById('empty-sheet-banner').classList.toggle('hidden', !appState.isSheetEmpty);
+                ensurePeriodRecordsExist(appState.currentPeriod);
+                updateUIHeaders();
+                renderAllViews();
+                setSyncBadge('ok');
+            } catch (error) {
+                clearTimeout(timeoutId);
+                console.error('Fetch Error:', error);
+                setSyncBadge('error', 'ออฟไลน์ / เชื่อมต่อไม่ได้');
+                ensurePeriodRecordsExist(appState.currentPeriod);
+                updateUIHeaders();
+                renderAllViews();
+
+                if (error.name === 'AbortError') {
+                    showToast('การเชื่อมต่อ Google Sheets ใช้เวลานานเกินไป ระบบแสดงข้อมูลสำรองชั่วคราว', 'warning');
+                } else {
+                    showToast('ไม่สามารถดึงข้อมูลจาก Google Sheets ได้ (หากเปิดในหน้า Preview ให้เปิดผ่านลิงก์ GitHub Pages HTTPS)', 'error');
+                }
+            } finally {
+                setLoadingOverlay(false);
+            }
+        }
+
+        async function saveToGoogleSheets(customToastMsg = null, isSilent = false) {
+            if (isSyncingNow) {
+                hasPendingAutoSync = true;
+                return false;
+            }
+            isSyncingNow = true;
+            setSyncBadge('syncing', 'กำลังซิงค์ลง Sheet...');
+
+            if (!isSilent) {
+                setLoadingOverlay(true, 'กำลังบันทึกข้อมูลลง Google Sheets...', 'กรุณารอสักครู่ อย่าเพิ่งปิดหน้าต่างนี้');
+            }
+
+            try {
+                // ล้างข้อมูลภาพเก่าออกเพื่อไม่ให้เกินขีดจำกัดเซลล์ของ Google Sheets (ใช้ PromptPay QR Code ที่สร้างด้วยโค้ดแทน)
+                const safeSettings = { ...appState.settings, qrImage: '' };
+
+                const payload = {
+                    action: 'saveAll',
+                    settings: safeSettings,
+                    rooms: appState.rooms.map(r => ({
+                        id: r.id,
+                        name: r.name,
+                        tenant: r.tenant,
+                        status: r.status,
+                        rent: r.rent,
+                        prevElec: r.prevElec,
+                        prevWater: r.prevWater
+                    })),
+                    records: appState.records
+                };
+
+                const response = await fetch(appState.apiUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'saveAll',
-                        settings: appState.settings,
-                        rooms: appState.rooms,
-                        records: appState.records
-                    })
+                    body: JSON.stringify(payload)
                 });
 
-                document.getElementById('empty-sheet-banner').classList.add('hidden');
-                if (!hasPendingChanges) {
-                    setSyncStatus('synced');
+                const result = await response.json();
+                if (result && result.status === 'error') {
+                    throw new Error(result.message || 'Apps Script Error');
                 }
+
+                appState.isSheetEmpty = false;
+                document.getElementById('empty-sheet-banner').classList.add('hidden');
+                setSyncBadge('ok');
+                if (customToastMsg) showToast(customToastMsg, 'success');
+                return true;
             } catch (error) {
-                console.error('Background Auto-Sync Error:', error);
-                setSyncStatus('offline');
-                showToast('ซิงค์อัตโนมัติขัดข้อง กรุณาตรวจสอบอินเทอร์เน็ตหรือกดซิงค์อีกครั้ง', 'error');
+                console.error('Save Error:', error);
+                setSyncBadge('error', 'ซิงค์ไม่สำเร็จ');
+                showToast(`ซิงค์ไม่สำเร็จ: ${error.message || 'ตรวจสอบสิทธิ์ Apps Script เป็น Anyone'}`, 'error');
+                return false;
             } finally {
-                isSyncInFlight = false;
+                isSyncingNow = false;
+                if (!isSilent) setLoadingOverlay(false);
+                if (hasPendingAutoSync) {
+                    hasPendingAutoSync = false;
+                    scheduleAutoSync('queued');
+                }
             }
+        }
+
+        function scheduleAutoSync(source = '') {
+            setSyncBadge('pending', 'รอซิงค์อัตโนมัติ...');
+            if (autoSyncTimer) clearTimeout(autoSyncTimer);
+            autoSyncTimer = setTimeout(async () => {
+                await saveToGoogleSheets(null, true);
+            }, 1500);
         }
 
         async function flushAutoSyncNow() {
@@ -985,290 +1147,167 @@
                 clearTimeout(autoSyncTimer);
                 autoSyncTimer = null;
             }
-            await saveToGoogleSheets('บันทึกและซิงค์ข้อมูลทั้งหมดลง Google Sheets เรียบร้อยแล้ว!');
-        }
-
-        // ==================== GOOGLE SHEETS API COMMUNICATION ====================
-        async function fetchFromGoogleSheets() {
-            const url = appState.apiUrl.trim();
-            if (!url) {
-                showToast('กรุณาระบุ Google Apps Script URL ในหน้าตั้งค่า', 'warning');
-                return;
-            }
-
-            showLoading(true, 'กำลังดึงข้อมูลจาก Google Sheets...', 'กำลังซิงค์ข้อมูลห้องพัก มิเตอร์ และประวัติบิล');
-            setSyncStatus('syncing');
-
-            try {
-                const response = await fetch(url);
-                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
-                const data = await response.json();
-
-                // ตรวจสอบว่าใน Sheet มีข้อมูลหรือยัง
-                const hasRooms = data.rooms && Array.isArray(data.rooms) && data.rooms.length > 0;
-                const hasSettings = data.settings && Object.keys(data.settings).length > 0;
-
-                if (!hasRooms && !hasSettings) {
-                    // Sheet ยังว่างเปล่า -> ใช้ข้อมูลเริ่มต้น 9 ห้อง และแสดงแบนเนอร์ให้กดซิงค์ขึ้น Sheet
-                    appState.settings = { ...DEFAULT_SETTINGS };
-                    appState.rooms = JSON.parse(JSON.stringify(DEFAULT_ROOMS));
-                    appState.records = data.records || {};
-                    document.getElementById('empty-sheet-banner').classList.remove('hidden');
-                    setSyncStatus('offline');
-                    showToast('เชื่อมต่อสำเร็จ! พบว่า Google Sheets ยังว่างอยู่ กดปุ่มซิงค์ข้อมูลเริ่มต้นได้เลย', 'info');
-                } else {
-                    document.getElementById('empty-sheet-banner').classList.add('hidden');
-                    if (hasSettings) {
-                        const sheetElecMin = Number(data.settings.elecMin);
-                        appState.settings = {
-                            ...DEFAULT_SETTINGS,
-                            ...data.settings,
-                            elecRate: Number(data.settings.elecRate ?? DEFAULT_SETTINGS.elecRate),
-                            elecMin: (!isNaN(sheetElecMin) && data.settings.elecMin !== '' && data.settings.elecMin !== undefined) ? sheetElecMin : DEFAULT_SETTINGS.elecMin,
-                            waterRate: Number(data.settings.waterRate ?? DEFAULT_SETTINGS.waterRate),
-                            waterMin: Number(data.settings.waterMin ?? 0)
-                        };
-                    }
-                    if (hasRooms) {
-                        appState.rooms = data.rooms.map(r => {
-                            const status = r.status || 'vacant';
-                            // ใช้คอลัมน์ prevWater ใน Sheet เก็บจำนวนผู้พัก (คน) เพื่อไม่ต้องแก้โครงสร้าง Sheet
-                            let occ = Number(r.prevWater);
-                            if (status === 'occupied' && (!occ || occ > 20)) occ = 1;
-                            if (status !== 'occupied') occ = 0;
-                            return {
-                                id: String(r.id),
-                                name: r.name || `ห้อง ${r.id}`,
-                                tenant: r.tenant || '',
-                                phone: r.phone || '',
-                                status: status,
-                                rent: Number(r.rent) || 0,
-                                prevElec: Number(r.prevElec) || 0,
-                                prevWater: occ
-                            };
-                        });
-                    }
-                    if (data.records) {
-                        const normalizedRecords = {};
-                        for (let key in data.records) {
-                            const rec = data.records[key];
-                            normalizedRecords[key] = {
-                                recordKey: key,
-                                month: rec.month || key.split('_')[0],
-                                roomId: String(rec.roomId || key.split('_')[1]),
-                                prevElec: Number(rec.prevElec) || 0,
-                                currElec: Number(rec.currElec) || 0,
-                                prevWater: Number(rec.prevWater) || 0,
-                                currWater: Number(rec.currWater) || 0,
-                                otherFee: Number(rec.otherFee) || 0,
-                                otherNote: rec.otherNote || '',
-                                rent: Number(rec.rent) || 0,
-                                paid: rec.paid === true || rec.paid === 'TRUE' || rec.paid === 'true'
-                            };
-                        }
-                        appState.records = normalizedRecords;
-                    }
-                    setSyncStatus('synced');
-                    showToast('โหลดข้อมูลล่าสุดจาก Google Sheets เรียบร้อยแล้ว!', 'success');
-                }
-            } catch (error) {
-                console.error('Fetch Error:', error);
-                setSyncStatus('offline');
-                showToast('ไม่สามารถดึงข้อมูลจาก Google Sheets ได้ กรุณาตรวจสอบ URL หรือสิทธิ์ Deploy', 'error');
-            } finally {
-                updateUIHeaders();
-                renderAllViews();
-                showLoading(false);
-            }
-        }
-
-        async function saveToGoogleSheets(customMessage = 'บันทึกและซิงค์ข้อมูลลง Google Sheets เรียบร้อยแล้ว!') {
-            const url = appState.apiUrl.trim();
-            if (!url) {
-                showToast('ไม่พบ Google Apps Script URL กรุณาตั้งค่าก่อนบันทึก', 'error');
-                return false;
-            }
-
-            showLoading(true, 'กำลังบันทึกลง Google Sheets...', 'กรุณาอย่าปิดหน้าต่างนี้จนกว่าจะซิงค์เสร็จสิ้น');
-            setSyncStatus('syncing');
-
-            try {
-                // ใช้ text/plain;charset=utf-8 เพื่อเลี่ยงปัญหา CORS Preflight ของ Google Apps Script
-                await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'saveAll',
-                        settings: appState.settings,
-                        rooms: appState.rooms,
-                        records: appState.records
-                    })
-                });
-
-                document.getElementById('empty-sheet-banner').classList.add('hidden');
-                setSyncStatus('synced');
-                showToast(customMessage, 'success');
-                return true;
-            } catch (error) {
-                console.error('Save Error:', error);
-                setSyncStatus('offline');
-                showToast('เกิดข้อผิดพลาดในการส่งข้อมูลไป Google Sheets', 'error');
-                return false;
-            } finally {
-                showLoading(false);
-            }
+            await saveToGoogleSheets('ซิงค์ข้อมูลทั้งหมดลง Google Sheets เรียบร้อยแล้ว!', false);
         }
 
         async function syncInitialDataToSheets() {
-            await saveToGoogleSheets('ส่งข้อมูลเริ่มต้นทั้ง 9 ห้องขึ้น Google Sheets เรียบร้อยแล้ว!');
-            renderAllViews();
+            ensurePeriodRecordsExist(appState.currentPeriod);
+            await saveToGoogleSheets('ส่งข้อมูลเริ่มต้นทั้ง 9 ห้องขึ้น Google Sheets เรียบร้อยแล้ว!', false);
         }
 
-        // ==================== INITIALIZATION & NAVIGATION ====================
-        function initApp() {
-            lucide.createIcons();
-            fetchFromGoogleSheets();
+        // ==================== HELPER & CALCULATION FUNCTIONS ====================
+        function getRecordKey(period, roomId) {
+            return `${period}_${roomId}`;
         }
 
-        function renderAllViews() {
-            renderDashboard();
-            renderMetersForm();
-            renderBillsGrid();
-            loadSettingsForm();
-            if (!document.getElementById('view-annual').classList.contains('hidden')) {
-                renderAnnualSummary();
+        function ensurePeriodRecordsExist(period) {
+            appState.rooms.forEach(room => {
+                const key = getRecordKey(period, room.id);
+                if (!appState.records[key]) {
+                    const defaultOccupants = room.status === 'occupied'
+                        ? (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20 ? Number(room.prevWater) : 1)
+                        : 0;
+                    appState.records[key] = {
+                        recordKey: key,
+                        month: period,
+                        roomId: room.id,
+                        prevElec: Number(room.prevElec) || 0,
+                        currElec: Number(room.prevElec) || 0,
+                        prevWater: defaultOccupants,
+                        currWater: defaultOccupants,
+                        otherFee: 0,
+                        otherNote: '',
+                        rent: room.status === 'occupied' ? (Number(room.rent) || 0) : 0,
+                        paid: false
+                    };
+                }
+            });
+        }
+
+        function formatMoney(num) {
+            return Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        function calculateRoomBill(roomId, period = appState.currentPeriod) {
+            const room = appState.rooms.find(r => r.id === roomId) || { id: roomId, tenant: '', status: 'vacant', rent: 0, prevElec: 0, prevWater: 0 };
+            const key = getRecordKey(period, roomId);
+            const rec = appState.records[key] || {
+                prevElec: room.prevElec, currElec: room.prevElec,
+                prevWater: room.prevWater || 1, currWater: room.prevWater || 1,
+                otherFee: 0, otherNote: '', rent: room.rent, paid: false
+            };
+
+            const s = appState.settings;
+            const elecRate = Number(s.elecRate) || 0;
+            const elecMin = Number(s.elecMin) || 0;
+            const waterRatePerPerson = Number(s.waterRate) || 0;
+
+            // 1. ค่าไฟฟ้า (คิดตามหน่วยจริง หากน้อยกว่าขั้นต่ำให้ปัดขึ้นเป็นขั้นต่ำ)
+            const elecUnits = Math.max(0, (Number(rec.currElec) || 0) - (Number(rec.prevElec) || 0));
+            const rawElecTotal = elecUnits * elecRate;
+            const isElecMinApplied = room.status === 'occupied' && elecMin > 0 && rawElecTotal < elecMin;
+            const elecTotal = room.status === 'occupied'
+                ? (isElecMinApplied ? elecMin : rawElecTotal)
+                : 0;
+
+            // 2. ค่าน้ำประปา (คิดตามจำนวนคนพัก × อัตราต่อคน เช่น 50 บาท/คน)
+            let waterPersons = 0;
+            if (room.status === 'occupied') {
+                const rawP = Number(rec.currWater);
+                if (rawP > 0 && rawP <= 20) {
+                    waterPersons = rawP;
+                } else if (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20) {
+                    waterPersons = Number(room.prevWater);
+                } else {
+                    waterPersons = 1;
+                }
             }
-            lucide.createIcons();
+            const waterTotal = room.status === 'occupied' ? (waterPersons * waterRatePerPerson) : 0;
+
+            // 3. ค่าเช่าห้อง & ค่าอื่นๆ
+            const rentTotal = room.status === 'occupied' ? (Number(rec.rent) || 0) : 0;
+            const otherTotal = room.status === 'occupied' ? (Number(rec.otherFee) || 0) : 0;
+            const grandTotal = rentTotal + elecTotal + waterTotal + otherTotal;
+
+            return {
+                room, rec,
+                elecUnits, rawElecTotal, elecTotal, isElecMinApplied,
+                waterPersons, waterUnits: waterPersons, waterTotal,
+                rentTotal, otherTotal, grandTotal
+            };
         }
 
+        function getBillTypeInfo(type) {
+            switch (type) {
+                case 'ELECTRIC': return { title: 'ใบแจ้งค่าไฟฟ้า (เฉพาะค่าไฟ)', badge: 'เฉพาะค่าไฟฟ้า', color: 'amber' };
+                case 'WATER': return { title: 'ใบแจ้งค่าน้ำประปา (เฉพาะค่าน้ำ)', badge: 'เฉพาะค่าน้ำประปา', color: 'blue' };
+                case 'RENT': return { title: 'ใบแจ้งค่าเช่าห้องพัก (เฉพาะค่าห้อง)', badge: 'เฉพาะค่าห้องพัก', color: 'emerald' };
+                default: return { title: 'ใบแจ้งหนี้ / ใบเสร็จรับเงิน (บิลรวมทั้งหมด)', badge: 'บิลรวมทั้งหมด', color: 'indigo' };
+            }
+        }
+
+        function getAmountByBillType(calc, type) {
+            if (type === 'ELECTRIC') return calc.elecTotal;
+            if (type === 'WATER') return calc.waterTotal;
+            if (type === 'RENT') return calc.rentTotal + calc.otherTotal;
+            return calc.grandTotal;
+        }
+
+        // ==================== NAVIGATION & UI UPDATES ====================
         function switchTab(tabName) {
-            document.querySelectorAll('.nav-tab').forEach(btn => {
+            ['dashboard', 'meters', 'bills', 'annual', 'settings'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`tab-${t}`);
                 btn.classList.remove('active', 'border-indigo-600', 'text-indigo-600');
                 btn.classList.add('border-transparent', 'text-slate-500');
             });
+
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
             const activeBtn = document.getElementById(`tab-${tabName}`);
             activeBtn.classList.add('active', 'border-indigo-600', 'text-indigo-600');
             activeBtn.classList.remove('border-transparent', 'text-slate-500');
 
-            ['dashboard', 'meters', 'bills', 'annual', 'settings'].forEach(sec => {
-                document.getElementById(`view-${sec}`).classList.add('hidden');
-            });
-            document.getElementById(`view-${tabName}`).classList.remove('hidden');
-
             if (tabName === 'dashboard') renderDashboard();
             if (tabName === 'meters') renderMetersForm();
-            if (tabName === 'bills') renderBillsGrid();
+            if (tabName === 'bills') renderBillsList();
             if (tabName === 'annual') renderAnnualSummary();
             if (tabName === 'settings') loadSettingsForm();
             lucide.createIcons();
         }
 
         function changeBillingPeriod() {
-            const select = document.getElementById('global-month-select');
-            appState.currentPeriod = select.value;
+            appState.currentPeriod = document.getElementById('global-month-select').value;
+            ensurePeriodRecordsExist(appState.currentPeriod);
             updateUIHeaders();
             renderAllViews();
-            showToast(`เปลี่ยนรอบบิลเป็นเดือน ${MONTH_NAMES[appState.currentPeriod]}`, 'info');
         }
 
         function updateUIHeaders() {
             document.getElementById('header-dorm-name').textContent = appState.settings.dormName;
-            document.getElementById('global-month-select').value = appState.currentPeriod;
-            document.querySelectorAll('.period-label').forEach(el => {
-                el.textContent = MONTH_NAMES[appState.currentPeriod] || appState.currentPeriod;
-            });
-            document.getElementById('rate-elec-badge').textContent = appState.settings.elecRate;
-            document.getElementById('rate-elec-min-badge').textContent = appState.settings.elecMin;
-            document.getElementById('rate-water-person-badge').textContent = appState.settings.waterRate;
+            const periodText = MONTH_NAMES[appState.currentPeriod] || appState.currentPeriod;
+            document.querySelectorAll('.period-label').forEach(el => el.textContent = periodText);
+
+            const rElec = document.getElementById('rate-elec-badge');
+            const rElecMin = document.getElementById('rate-elec-min-badge');
+            const rWaterP = document.getElementById('rate-water-person-badge');
+            if (rElec) rElec.textContent = appState.settings.elecRate;
+            if (rElecMin) rElecMin.textContent = appState.settings.elecMin;
+            if (rWaterP) rWaterP.textContent = appState.settings.waterRate;
         }
 
-        // ==================== RECORD & CALCULATION ENGINE ====================
-        function getRecordKey(period, roomId) {
-            return `${period}_${roomId}`;
+        function renderAllViews() {
+            renderDashboard();
+            if (!document.getElementById('view-meters').classList.contains('hidden')) renderMetersForm();
+            if (!document.getElementById('view-bills').classList.contains('hidden')) renderBillsList();
+            if (!document.getElementById('view-annual').classList.contains('hidden')) renderAnnualSummary();
+            if (!document.getElementById('view-settings').classList.contains('hidden')) loadSettingsForm();
+            lucide.createIcons();
         }
 
-        function getRoomRecord(period, roomId) {
-            const key = getRecordKey(period, roomId);
-            const room = appState.rooms.find(r => r.id === roomId);
-            const defaultOccupants = (room && room.status === 'occupied') ? (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20 ? Number(room.prevWater) : 1) : 0;
-            if (appState.records[key]) {
-                return appState.records[key];
-            }
-            // หากยังไม่มีบันทึกของเดือนนี้ ให้ดึงค่าตั้งต้นมาจาก room.prevElec และจำนวนผู้พักจาก room.prevWater
-            return {
-                recordKey: key,
-                month: period,
-                roomId: roomId,
-                prevElec: room ? Number(room.prevElec) || 0 : 0,
-                currElec: room ? Number(room.prevElec) || 0 : 0,
-                prevWater: defaultOccupants,
-                currWater: defaultOccupants,
-                otherFee: 0,
-                otherNote: '',
-                rent: room ? Number(room.rent) || 0 : 0,
-                paid: false,
-                isNew: true
-            };
-        }
-
-        function calculateRoomBill(roomId, period = appState.currentPeriod) {
-            const room = appState.rooms.find(r => r.id === roomId);
-            const rec = getRoomRecord(period, roomId);
-            const { elecRate, elecMin, waterRate } = appState.settings;
-
-            const isRecorded = !rec.isNew && (Number(rec.currElec) > Number(rec.prevElec) || Number(rec.currElec) > 0);
-
-            // คำนวณค่าไฟฟ้า (มีขั้นต่ำ)
-            const elecUnits = Math.max(0, (Number(rec.currElec) || 0) - (Number(rec.prevElec) || 0));
-            let elecTotal = elecUnits * Number(elecRate);
-            let isElecMinApplied = false;
-
-            if (room && room.status === 'occupied' && Number(elecMin) > 0 && elecTotal < Number(elecMin)) {
-                elecTotal = Number(elecMin);
-                isElecMinApplied = true;
-            }
-
-            // คำนวณค่าน้ำประปาแบบคิดตามจำนวนคน (จำนวนคน * อัตราค่าน้ำต่อคน เช่น 50 บาท)
-            let waterPersons = 0;
-            let waterTotal = 0;
-            if (room && room.status === 'occupied') {
-                const roomDefaultPersons = (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20) ? Number(room.prevWater) : 1;
-                if (rec.isNew) {
-                    waterPersons = roomDefaultPersons;
-                } else {
-                    const recPersons = Number(rec.currWater);
-                    waterPersons = (recPersons >= 0 && recPersons <= 20) ? recPersons : roomDefaultPersons;
-                }
-                waterTotal = waterPersons * Number(waterRate);
-            }
-
-            const rentTotal = (room && room.status === 'occupied') ? (rec.isNew ? Number(room.rent) : (Number(rec.rent) || Number(room.rent))) : 0;
-            const otherTotal = Number(rec.otherFee) || 0;
-            const grandTotal = rentTotal + elecTotal + waterTotal + otherTotal;
-
-            return {
-                room,
-                rec,
-                isRecorded,
-                elecUnits,
-                elecTotal,
-                isElecMinApplied,
-                waterPersons,
-                waterUnits: waterPersons,
-                waterTotal,
-                rentTotal,
-                otherTotal,
-                grandTotal
-            };
-        }
-
-        function formatMoney(amount) {
-            return Number(amount).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-        }
-
-        // ==================== 1. DASHBOARD RENDERING & PAYMENT TOGGLE ====================
+        // ==================== 1. DASHBOARD RENDERING ====================
         function renderDashboard() {
             const grid = document.getElementById('dashboard-rooms-grid');
+            if (!grid) return;
             grid.innerHTML = '';
 
             let occupiedCount = 0;
@@ -1279,113 +1318,77 @@
             appState.rooms.forEach(room => {
                 const calc = calculateRoomBill(room.id);
                 const isOccupied = room.status === 'occupied';
-                const isPaid = Boolean(calc.rec.paid);
-
                 if (isOccupied) {
                     occupiedCount++;
                     totalRevenue += calc.grandTotal;
-                    if (isPaid) {
-                        paidAmount += calc.grandTotal;
-                    } else {
-                        unpaidAmount += calc.grandTotal;
-                    }
-                }
-
-                // กำหนดป้ายสถานะบิล (ยังไม่จดมิเตอร์ / รอชำระ / ชำระแล้ว)
-                let billStatusBadge = '';
-                if (isOccupied) {
-                    if (isPaid) {
-                        billStatusBadge = `
-                            <button onclick="togglePaidStatus('${room.id}')" title="คลิกเพื่อเปลี่ยนเป็นรอชำระ" class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-200 transition cursor-pointer">
-                                <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600"></i>
-                                <span>ชำระแล้ว</span>
-                            </button>`;
-                    } else if (calc.isRecorded) {
-                        billStatusBadge = `
-                            <button onclick="togglePaidStatus('${room.id}')" title="คลิกเพื่อยืนยันการชำระเงิน" class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition cursor-pointer">
-                                <i data-lucide="clock" class="w-3.5 h-3.5 text-rose-500"></i>
-                                <span>รอชำระ</span>
-                            </button>`;
-                    } else {
-                        billStatusBadge = `
-                            <button onclick="togglePaidStatus('${room.id}')" title="คลิกเพื่อเปลี่ยนสถานะชำระเงิน" class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition cursor-pointer">
-                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                <span>ยังไม่จดมิเตอร์</span>
-                            </button>`;
-                    }
-                } else {
-                    billStatusBadge = `<span class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-200 text-slate-600">ห้องว่าง</span>`;
+                    if (calc.rec.paid) paidAmount += calc.grandTotal;
+                    else unpaidAmount += calc.grandTotal;
                 }
 
                 const card = document.createElement('div');
-                card.className = `bg-white rounded-2xl border ${isOccupied ? (isPaid ? 'border-emerald-200' : 'border-slate-200') : 'border-dashed border-slate-300 bg-slate-50/70'} p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between`;
+                card.className = `bg-white rounded-2xl border ${isOccupied ? 'border-slate-200' : 'border-dashed border-slate-300 bg-slate-50/70'} p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-4`;
 
                 card.innerHTML = `
                     <div>
-                        <div class="flex justify-between items-start mb-3 gap-2">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-lg font-bold px-3 py-1 rounded-xl ${isOccupied ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}">
-                                    ห้อง ${room.id}
-                                </span>
-                                ${billStatusBadge}
+                        <div class="flex justify-between items-start gap-2">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-lg font-bold text-slate-800">${room.name}</span>
+                                    ${isOccupied
+                                        ? `<button onclick="togglePaidStatus('${room.id}')" class="px-2.5 py-0.5 rounded-full text-xs font-semibold border transition cursor-pointer ${calc.rec.paid ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'}">
+                                            ${calc.rec.paid ? '✓ ชำระแล้ว' : '⏳ รอชำระเงิน'}
+                                           </button>`
+                                        : `<span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-200 text-slate-600">ห้องว่าง</span>`
+                                    }
+                                </div>
+                                <p class="text-sm text-slate-600 mt-1 font-medium">${isOccupied ? room.tenant : 'ยังไม่มีผู้เช่า'}</p>
                             </div>
-                            <button onclick="openEditRoomModal('${room.id}')" class="text-slate-400 hover:text-indigo-600 p-1.5 rounded-lg hover:bg-indigo-50 transition" title="แก้ไขข้อมูลห้อง">
+                            <button onclick="openEditRoomModal('${room.id}')" title="แก้ไขข้อมูลห้อง/ผู้เช่า" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition">
                                 <i data-lucide="user-cog" class="w-4 h-4"></i>
                             </button>
                         </div>
 
-                        <div class="mb-4">
-                            <p class="font-semibold text-slate-800 text-base truncate">
-                                ${isOccupied ? room.tenant : 'ยังไม่มีผู้เช่า'}
-                            </p>
-                            <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                                <i data-lucide="users" class="w-3 h-3"></i>
-                                ผู้พัก ${calc.waterPersons} คน | มิเตอร์ไฟตั้งต้น: ${room.prevElec}
-                            </p>
-                        </div>
-
                         ${isOccupied ? `
-                        <div class="bg-slate-50 rounded-xl p-3 space-y-1.5 text-xs border border-slate-100 mb-4">
-                            <div class="flex justify-between text-slate-600">
-                                <span>ค่าเช่าห้อง:</span>
-                                <span class="font-medium text-slate-800">฿${formatMoney(calc.rentTotal)}</span>
+                            <div class="mt-4 pt-3 border-t border-slate-100 space-y-2 text-xs">
+                                <div class="flex justify-between text-slate-600">
+                                    <span>ค่าเช่าห้องพัก:</span>
+                                    <span class="font-semibold text-slate-800">฿${formatMoney(calc.rentTotal)}</span>
+                                </div>
+                                <div class="flex justify-between text-slate-600">
+                                    <span>ค่าไฟ (${calc.elecUnits} หน่วย${calc.isElecMinApplied ? ' • ขั้นต่ำ' : ''}):</span>
+                                    <span class="font-semibold text-amber-600">฿${formatMoney(calc.elecTotal)}</span>
+                                </div>
+                                <div class="flex justify-between text-slate-600">
+                                    <span>ค่าน้ำ (${calc.waterPersons} คน × ฿${formatMoney(appState.settings.waterRate)}):</span>
+                                    <span class="font-semibold text-blue-600">฿${formatMoney(calc.waterTotal)}</span>
+                                </div>
+                                ${calc.otherTotal > 0 ? `
+                                    <div class="flex justify-between text-slate-600">
+                                        <span>${calc.rec.otherNote || 'ค่าอื่นๆ'}:</span>
+                                        <span class="font-semibold text-indigo-600">฿${formatMoney(calc.otherTotal)}</span>
+                                    </div>
+                                ` : ''}
                             </div>
-                            <div class="flex justify-between text-slate-600">
-                                <span>ค่าไฟ (${calc.elecUnits} หน่วย${calc.isElecMinApplied ? ' ขั้นต่ำ' : ''}):</span>
-                                <span class="font-medium text-amber-600">฿${formatMoney(calc.elecTotal)}</span>
-                            </div>
-                            <div class="flex justify-between text-slate-600">
-                                <span>ค่าน้ำ (${calc.waterPersons} คน × ฿${formatMoney(appState.settings.waterRate)}):</span>
-                                <span class="font-medium text-blue-600">฿${formatMoney(calc.waterTotal)}</span>
-                            </div>
-                            ${calc.otherTotal > 0 ? `
-                            <div class="flex justify-between text-slate-600">
-                                <span class="truncate pr-2">อื่นๆ (${calc.rec.otherNote || 'เพิ่มเติม'}):</span>
-                                <span class="font-medium text-slate-800">฿${formatMoney(calc.otherTotal)}</span>
-                            </div>` : ''}
-                            <div class="pt-1.5 border-t border-slate-200 flex justify-between items-center text-sm font-bold ${isPaid ? 'text-emerald-700' : 'text-indigo-700'}">
-                                <span>ยอดรวมสุทธิ:</span>
-                                <span>฿${formatMoney(calc.grandTotal)}</span>
-                            </div>
-                        </div>
                         ` : `
-                        <div class="bg-slate-100/80 rounded-xl p-4 text-center text-xs text-slate-500 mb-4">
-                            ค่าเช่ามาตรฐาน ฿${formatMoney(room.rent)} / เดือน<br>
-                            กดปุ่มรูปคนมุมขวาบนเพื่อเพิ่มผู้เช่า
-                        </div>
+                            <div class="mt-4 pt-4 border-t border-slate-200/70 text-center py-4">
+                                <p class="text-xs text-slate-400">ค่าเช่ามาตรฐาน ฿${formatMoney(room.rent)}/เดือน</p>
+                                <button onclick="openEditRoomModal('${room.id}')" class="mt-2 text-xs font-semibold text-indigo-600 hover:underline">+ เพิ่มผู้เช่าเข้าห้องนี้</button>
+                            </div>
                         `}
                     </div>
 
-                    <div class="flex gap-2">
-                        <button onclick="jumpToMeterRoom('${room.id}')" class="flex-1 py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition flex items-center justify-center gap-1">
-                            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                            <span>จดมิเตอร์</span>
-                        </button>
-                        <button onclick="openSingleBillModal('${room.id}')" ${!isOccupied ? 'disabled' : ''} class="flex-1 py-2 px-3 rounded-xl ${isOccupied ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-400 cursor-not-allowed'} text-xs font-semibold transition flex items-center justify-center gap-1">
-                            <i data-lucide="receipt" class="w-3.5 h-3.5"></i>
-                            <span>ดูบิล</span>
-                        </button>
-                    </div>
+                    ${isOccupied ? `
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                            <div>
+                                <p class="text-[11px] text-slate-400">ยอดรวมสุทธิ</p>
+                                <p class="text-lg font-bold text-indigo-600">฿${formatMoney(calc.grandTotal)}</p>
+                            </div>
+                            <button onclick="openSingleBillModal('${room.id}')" class="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white px-3.5 py-2 rounded-xl text-xs font-semibold transition">
+                                <i data-lucide="receipt" class="w-3.5 h-3.5"></i>
+                                <span>ออกบิล</span>
+                            </button>
+                        </div>
+                    ` : ''}
                 `;
                 grid.appendChild(card);
             });
@@ -1396,169 +1399,172 @@
             document.getElementById('stat-unpaid-amount').textContent = `฿${formatMoney(unpaidAmount)}`;
         }
 
-        async function togglePaidStatus(roomId) {
-            const period = appState.currentPeriod;
-            const key = getRecordKey(period, roomId);
-            const rec = getRoomRecord(period, roomId);
-            const room = appState.rooms.find(r => r.id === roomId);
-
-            rec.paid = !rec.paid;
-            rec.rent = Number(room.rent) || 0;
-            delete rec.isNew;
-            appState.records[key] = rec;
-
+        function togglePaidStatus(roomId) {
+            const key = getRecordKey(appState.currentPeriod, roomId);
+            ensurePeriodRecordsExist(appState.currentPeriod);
+            appState.records[key].paid = !appState.records[key].paid;
             renderDashboard();
-            lucide.createIcons();
-            await saveToGoogleSheets(`อัปเดตสถานะห้อง ${roomId} เป็น "${rec.paid ? 'ชำระแล้ว' : 'รอชำระ'}" และซิงค์ลง Sheet แล้ว`);
+            scheduleAutoSync('paid-toggle');
         }
 
-        function jumpToMeterRoom(roomId) {
-            document.getElementById('meter-room-filter').value = roomId;
-            switchTab('meters');
-        }
-
-        // ==================== 2. METER RECORDING RENDERING & LOGIC ====================
+        // ==================== 2. METER RECORDING RENDERING ====================
         function renderMetersForm() {
             const container = document.getElementById('meters-form-container');
-            const filterRoom = document.getElementById('meter-room-filter').value;
+            if (!container) return;
+            const filter = document.getElementById('meter-room-filter').value;
             container.innerHTML = '';
 
-            const targetRooms = filterRoom === 'ALL'
-                ? appState.rooms
-                : appState.rooms.filter(r => r.id === filterRoom);
+            const targetRooms = filter === 'ALL' ? appState.rooms : appState.rooms.filter(r => r.id === filter);
 
             targetRooms.forEach(room => {
+                const key = getRecordKey(appState.currentPeriod, room.id);
+                ensurePeriodRecordsExist(appState.currentPeriod);
+                const rec = appState.records[key];
                 const calc = calculateRoomBill(room.id);
                 const isOccupied = room.status === 'occupied';
-                const currentMonthRent = recRentValue(room, calc.rec);
 
                 const card = document.createElement('div');
-                card.className = `bg-white rounded-2xl border ${isOccupied ? 'border-slate-200' : 'border-slate-200 opacity-80'} p-4 sm:p-5 shadow-sm`;
-
+                card.className = `bg-white rounded-2xl border ${isOccupied ? 'border-slate-200' : 'border-slate-200 bg-slate-50/60 opacity-75'} p-4 sm:p-5 shadow-xs`;
                 card.innerHTML = `
-                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                        <div class="flex items-center gap-3">
-                            <span class="text-lg font-bold px-3 py-1 rounded-xl ${isOccupied ? 'bg-indigo-600 text-white' : 'bg-slate-300 text-slate-700'}">
-                                ห้อง ${room.id}
-                            </span>
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <!-- Room Header -->
+                        <div class="flex items-center justify-between lg:w-44 shrink-0">
                             <div>
-                                <h3 class="font-semibold text-slate-800">${isOccupied ? room.tenant : 'ห้องว่าง (ไม่มีผู้เช่า)'}</h3>
-                                <p class="text-xs text-slate-500">ค่าเช่ามาตรฐาน: <span class="font-semibold text-slate-700">฿${formatMoney(room.rent)}</span> / เดือน</p>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-base text-indigo-700">${room.name}</span>
+                                    <span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${isOccupied ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}">
+                                        ${isOccupied ? 'มีผู้เช่า' : 'ว่าง'}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-0.5 truncate max-w-[160px]">${isOccupied ? room.tenant : 'ไม่มีผู้เช่า'}</p>
                             </div>
                         </div>
-                        <div class="flex items-center justify-between lg:justify-end gap-4 bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
-                            <span class="text-xs text-slate-500">ยอดรวมบิลเดือนนี้:</span>
-                            <span id="preview-grand-${room.id}" class="text-lg font-bold text-indigo-600">฿${formatMoney(calc.grandTotal)}</span>
-                        </div>
-                    </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-4">
-                        <!-- ค่าเช่าห้องประจำเดือน -->
-                        <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3.5 space-y-2">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-emerald-800 flex items-center gap-1">
-                                    <i data-lucide="home" class="w-3.5 h-3.5 text-emerald-600"></i> ค่าห้องพักเดือนนี้
-                                </span>
-                                <span class="text-[11px] text-emerald-700">แก้ไขได้</span>
-                            </div>
+                        <!-- Inputs Grid -->
+                        <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 flex-1">
+                            <!-- Prev Elec -->
                             <div>
-                                <label class="block text-[11px] text-slate-500 mb-1">ยอดค่าเช่า (บาท)</label>
-                                <input type="number" id="rent-curr-${room.id}" value="${currentMonthRent}"
-                                    oninput="onMeterFieldInput('${room.id}')"
-                                    onkeydown="handleMeterEnterKey(event)"
-                                    class="meter-nav-input w-full px-2.5 py-1.5 text-sm font-semibold text-emerald-700 bg-white border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">มิเตอร์ไฟครั้งก่อน</label>
+                                <input type="number" value="${rec.prevElec}" ${!isOccupied ? 'disabled' : ''}
+                                    oninput="onMeterInputChange('${room.id}', 'prevElec', this.value)"
+                                    onkeydown="focusNextInput(event, this)"
+                                    class="meter-input w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
                             </div>
-                        </div>
 
-                        <!-- ค่าไฟฟ้า -->
-                        <div class="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 space-y-2">
-                            <div class="flex justify-between items-center gap-1">
-                                <span class="text-xs font-bold text-amber-800 flex items-center gap-1">
-                                    <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-500"></i> มิเตอร์ไฟฟ้า
-                                </span>
-                                <span id="preview-elec-${room.id}" class="text-[11px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">
-                                    ${calc.elecUnits} หน่วย = ฿${formatMoney(calc.elecTotal)}${calc.isElecMinApplied ? ` (ใช้จริง ฿${formatMoney(calc.elecUnits * appState.settings.elecRate)} → คิดขั้นต่ำ)` : ' (ตามหน่วยจริง)'}
-                                </span>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block text-[11px] text-slate-500 mb-1">เลขครั้งก่อน</label>
-                                    <input type="number" id="elec-prev-${room.id}" value="${calc.rec.prevElec}"
-                                        oninput="onMeterFieldInput('${room.id}')"
-                                        onkeydown="handleMeterEnterKey(event)"
-                                        class="meter-nav-input w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-medium text-amber-800 mb-1">เลขครั้งนี้</label>
-                                    <input type="number" id="elec-curr-${room.id}" value="${calc.rec.currElec}"
-                                        oninput="onMeterFieldInput('${room.id}')"
-                                        onkeydown="handleMeterEnterKey(event)"
-                                        class="meter-nav-input w-full px-2.5 py-1.5 text-sm font-semibold bg-white border border-amber-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none">
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- ค่าน้ำคิดตามจำนวนคน (ไม่ต้องจดมิเตอร์) -->
-                        <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-3.5 space-y-2">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-blue-800 flex items-center gap-1">
-                                    <i data-lucide="droplets" class="w-3.5 h-3.5 text-blue-500"></i> ค่าน้ำ (คิดรายหัว)
-                                </span>
-                                <span id="preview-water-${room.id}" class="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                                    ${calc.waterPersons} คน = ฿${formatMoney(calc.waterTotal)}
-                                </span>
-                            </div>
+                            <!-- Curr Elec -->
                             <div>
-                                <label class="block text-[11px] text-slate-500 mb-1">จำนวนผู้พัก (คน × ฿${formatMoney(appState.settings.waterRate)})</label>
-                                <input type="number" min="0" max="20" id="water-persons-${room.id}" value="${calc.waterPersons}"
-                                    oninput="onMeterFieldInput('${room.id}')"
-                                    onkeydown="handleMeterEnterKey(event)"
-                                    class="meter-nav-input w-full px-2.5 py-1.5 text-sm font-semibold text-blue-700 bg-white border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                                <label class="block text-[11px] font-semibold text-amber-700 mb-1">มิเตอร์ไฟครั้งนี้ ⚡</label>
+                                <input type="number" value="${rec.currElec}" ${!isOccupied ? 'disabled' : ''}
+                                    oninput="onMeterInputChange('${room.id}', 'currElec', this.value)"
+                                    onkeydown="focusNextInput(event, this)"
+                                    class="meter-input w-full px-3 py-2 rounded-xl border-2 border-amber-300 bg-amber-50/30 text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                            </div>
+
+                            <!-- Water Occupants -->
+                            <div>
+                                <label class="block text-[11px] font-semibold text-blue-700 mb-1">ผู้พัก (คน × ฿${appState.settings.waterRate}) 💧</label>
+                                <input type="number" min="0" max="20" value="${calc.waterPersons}" ${!isOccupied ? 'disabled' : ''}
+                                    oninput="onMeterInputChange('${room.id}', 'waterPersons', this.value)"
+                                    onkeydown="focusNextInput(event, this)"
+                                    class="meter-input w-full px-3 py-2 rounded-xl border-2 border-blue-200 bg-blue-50/30 text-sm font-bold text-blue-800 focus:bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            </div>
+
+                            <!-- Room Rent -->
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">ค่าเช่าห้อง (฿)</label>
+                                <input type="number" step="100" value="${rec.rent}" ${!isOccupied ? 'disabled' : ''}
+                                    oninput="onMeterInputChange('${room.id}', 'rent', this.value)"
+                                    onkeydown="focusNextInput(event, this)"
+                                    class="meter-input w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                            </div>
+
+                            <!-- Other Fee -->
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">ค่าอื่นๆ (฿)</label>
+                                <input type="number" value="${rec.otherFee}" ${!isOccupied ? 'disabled' : ''}
+                                    oninput="onMeterInputChange('${room.id}', 'otherFee', this.value)"
+                                    onkeydown="focusNextInput(event, this)"
+                                    class="meter-input w-full px-3 py-2 rounded-xl border border-slate-200 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                            </div>
+
+                            <!-- Other Note -->
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">หมายเหตุค่าอื่นๆ</label>
+                                <input type="text" value="${rec.otherNote || ''}" placeholder="เช่น ค่าส่วนกลาง" ${!isOccupied ? 'disabled' : ''}
+                                    oninput="onMeterInputChange('${room.id}', 'otherNote', this.value)"
+                                    onkeydown="focusNextInput(event, this)"
+                                    class="meter-input w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
                             </div>
                         </div>
 
-                        <!-- ค่าใช้จ่ายอื่นๆ -->
-                        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 space-y-2">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-slate-700 flex items-center gap-1">
-                                    <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-slate-500"></i> ค่าใช้จ่ายอื่นๆ
-                                </span>
-                                <span class="text-[11px] text-slate-400">ส่วนกลาง / เน็ต</span>
+                        <!-- Live Summary Box -->
+                        <div class="lg:w-52 shrink-0 bg-slate-50 p-3 rounded-xl border border-slate-200/80 flex lg:flex-col justify-between items-center lg:items-end text-right">
+                            <div class="text-[11px] text-slate-500 space-y-0.5 text-left lg:text-right">
+                                <p id="calc-elec-label-${room.id}">
+                                    ไฟ: <span class="font-semibold text-amber-600">${calc.elecUnits} หน่วย</span> = ฿${formatMoney(calc.elecTotal)}
+                                    ${calc.isElecMinApplied ? `<span class="text-rose-600 font-medium">(ใช้จริง ฿${formatMoney(calc.rawElecTotal)} → ขั้นต่ำ)</span>` : ''}
+                                </p>
+                                <p id="calc-water-label-${room.id}">น้ำ: <span class="font-semibold text-blue-600">${calc.waterPersons} คน</span> = ฿${formatMoney(calc.waterTotal)}</p>
                             </div>
-                            <div class="grid grid-cols-5 gap-2">
-                                <div class="col-span-2">
-                                    <label class="block text-[11px] text-slate-500 mb-1">จำนวน (฿)</label>
-                                    <input type="number" id="other-fee-${room.id}" value="${calc.rec.otherFee}"
-                                        oninput="onMeterFieldInput('${room.id}')"
-                                        onkeydown="handleMeterEnterKey(event)"
-                                        class="meter-nav-input w-full px-2 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none">
-                                </div>
-                                <div class="col-span-3">
-                                    <label class="block text-[11px] text-slate-500 mb-1">หมายเหตุ</label>
-                                    <input type="text" id="other-note-${room.id}" value="${calc.rec.otherNote}"
-                                        oninput="onMeterFieldInput('${room.id}')"
-                                        onkeydown="handleMeterEnterKey(event)"
-                                        placeholder="ระบุรายการ..." class="meter-nav-input w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none">
-                                </div>
+                            <div class="mt-0 lg:mt-1.5">
+                                <span class="text-[10px] text-slate-400 block">รวมทั้งสิ้น</span>
+                                <span id="calc-total-label-${room.id}" class="text-base font-bold text-indigo-700">฿${formatMoney(calc.grandTotal)}</span>
                             </div>
                         </div>
                     </div>
                 `;
                 container.appendChild(card);
             });
-            lucide.createIcons();
         }
 
-        function recRentValue(room, rec) {
-            if (room.status !== 'occupied') return 0;
-            return rec.isNew ? Number(room.rent) : (Number(rec.rent) || Number(room.rent));
+        function onMeterInputChange(roomId, field, value) {
+            const key = getRecordKey(appState.currentPeriod, roomId);
+            ensurePeriodRecordsExist(appState.currentPeriod);
+            const rec = appState.records[key];
+            const room = appState.rooms.find(r => r.id === roomId);
+
+            if (field === 'prevElec') rec.prevElec = Number(value) || 0;
+            else if (field === 'currElec') {
+                rec.currElec = Number(value) || 0;
+                if (document.getElementById('chk-update-room-base')?.checked && room) {
+                    room.prevElec = rec.currElec;
+                }
+            } else if (field === 'waterPersons') {
+                const persons = Math.max(0, Number(value) || 0);
+                rec.prevWater = persons;
+                rec.currWater = persons;
+                if (room) room.prevWater = persons;
+            } else if (field === 'rent') {
+                rec.rent = Number(value) || 0;
+            } else if (field === 'otherFee') {
+                rec.otherFee = Number(value) || 0;
+            } else if (field === 'otherNote') {
+                rec.otherNote = value;
+            }
+
+            const calc = calculateRoomBill(roomId);
+            const elecEl = document.getElementById(`calc-elec-label-${roomId}`);
+            const waterEl = document.getElementById(`calc-water-label-${roomId}`);
+            const totalEl = document.getElementById(`calc-total-label-${roomId}`);
+
+            if (elecEl) {
+                elecEl.innerHTML = `ไฟ: <span class="font-semibold text-amber-600">${calc.elecUnits} หน่วย</span> = ฿${formatMoney(calc.elecTotal)} ${calc.isElecMinApplied ? `<span class="text-rose-600 font-medium">(ใช้จริง ฿${formatMoney(calc.rawElecTotal)} → ขั้นต่ำ)</span>` : ''}`;
+            }
+            if (waterEl) {
+                waterEl.innerHTML = `น้ำ: <span class="font-semibold text-blue-600">${calc.waterPersons} คน</span> = ฿${formatMoney(calc.waterTotal)}`;
+            }
+            if (totalEl) {
+                totalEl.textContent = `฿${formatMoney(calc.grandTotal)}`;
+            }
+
+            scheduleAutoSync('meter');
         }
 
-        function handleMeterEnterKey(event) {
+        function focusNextInput(event, currentEl) {
             if (event.key === 'Enter') {
                 event.preventDefault();
-                const inputs = Array.from(document.querySelectorAll('.meter-nav-input'));
-                const idx = inputs.indexOf(event.target);
+                const inputs = Array.from(document.querySelectorAll('.meter-input:not([disabled])'));
+                const idx = inputs.indexOf(currentEl);
                 if (idx >= 0 && idx < inputs.length - 1) {
                     inputs[idx + 1].focus();
                     inputs[idx + 1].select();
@@ -1566,202 +1572,134 @@
             }
         }
 
-        function onMeterFieldInput(roomId) {
-            const period = appState.currentPeriod;
-            const room = appState.rooms.find(r => r.id === roomId);
-            const updateRoomBase = document.getElementById('chk-update-room-base')?.checked ?? true;
-
-            const rentVal = Number(document.getElementById(`rent-curr-${roomId}`).value) || 0;
-            const prevElec = Number(document.getElementById(`elec-prev-${roomId}`).value) || 0;
-            const currElec = Number(document.getElementById(`elec-curr-${roomId}`).value) || 0;
-            const waterPersonsVal = Math.max(0, Number(document.getElementById(`water-persons-${roomId}`).value) || 0);
-            const otherFee = Number(document.getElementById(`other-fee-${roomId}`).value) || 0;
-            const otherNote = document.getElementById(`other-note-${roomId}`).value.trim();
-
-            // คำนวณยอดเงินแบบ Real-time (ค่าไฟมีขั้นต่ำ + ค่าน้ำตามจำนวนคน)
-            const elecUnits = Math.max(0, currElec - prevElec);
-            const rawElecCost = elecUnits * Number(appState.settings.elecRate);
-            let elecTotal = rawElecCost;
-            let isElecMinApplied = false;
-            if (room.status === 'occupied' && Number(appState.settings.elecMin) > 0 && rawElecCost < Number(appState.settings.elecMin)) {
-                elecTotal = Number(appState.settings.elecMin);
-                isElecMinApplied = true;
-            }
-
-            const waterPersons = room.status === 'occupied' ? waterPersonsVal : 0;
-            const waterTotal = waterPersons * Number(appState.settings.waterRate);
-            const grandTotal = rentVal + elecTotal + waterTotal + otherFee;
-
-            const elecStatusText = isElecMinApplied
-                ? ` (ใช้จริง ฿${formatMoney(rawElecCost)} → คิดขั้นต่ำ)`
-                : ' (ตามหน่วยจริง)';
-            document.getElementById(`preview-elec-${roomId}`).textContent = `${elecUnits} หน่วย = ฿${formatMoney(elecTotal)}${elecStatusText}`;
-            document.getElementById(`preview-water-${roomId}`).textContent = `${waterPersons} คน = ฿${formatMoney(waterTotal)}`;
-            document.getElementById(`preview-grand-${roomId}`).textContent = `฿${formatMoney(grandTotal)}`;
-
-            // อัปเดตข้อมูลลง appState ทันที (เก็บจำนวนคนไว้ใน prevWater และ currWater)
-            const existingRec = getRoomRecord(period, roomId);
-            const key = getRecordKey(period, roomId);
-
-            appState.records[key] = {
-                recordKey: key,
-                month: period,
-                roomId: room.id,
-                prevElec,
-                currElec,
-                prevWater: waterPersons,
-                currWater: waterPersons,
-                otherFee,
-                otherNote,
-                rent: rentVal,
-                paid: Boolean(existingRec.paid)
-            };
-
-            if (updateRoomBase) {
-                room.prevElec = currElec;
-                room.prevWater = waterPersons;
-            }
-
-            // สั่ง Auto-Save & Auto-Sync แบบ Debounce 1.5 วินาที
-            scheduleAutoSync('meter');
-        }
-
-        async function carryForwardToNextPeriod() {
+        function carryForwardToNextPeriod() {
             const select = document.getElementById('global-month-select');
-            const nextIndex = select.selectedIndex + 1;
-            if (nextIndex >= select.options.length) {
-                showToast('ไม่มีเดือนถัดไปในตัวเลือกแล้ว', 'warning');
+            const nextIdx = select.selectedIndex + 1;
+            if (nextIdx >= select.options.length) {
+                showToast('ไม่มีเดือนถัดไปในรายการแล้ว', 'warning');
                 return;
             }
 
             const currentPeriod = appState.currentPeriod;
-            const nextPeriod = select.options[nextIndex].value;
+            const nextPeriod = select.options[nextIdx].value;
 
             appState.rooms.forEach(room => {
-                const currRec = getRoomRecord(currentPeriod, room.id);
-                const nextKey = getRecordKey(nextPeriod, room.id);
-                const persons = room.status === 'occupied' ? (Number(currRec.currWater) > 0 && Number(currRec.currWater) <= 20 ? Number(currRec.currWater) : (Number(room.prevWater) || 1)) : 0;
-                room.prevElec = currRec.currElec;
-                room.prevWater = persons;
+                const currKey = getRecordKey(currentPeriod, room.id);
+                const currRec = appState.records[currKey];
+                const lastElec = currRec ? (Number(currRec.currElec) || Number(room.prevElec)) : Number(room.prevElec);
+                const persons = currRec ? (Number(currRec.currWater) || Number(room.prevWater) || 1) : (Number(room.prevWater) || 1);
 
+                room.prevElec = lastElec;
+                room.prevWater = room.status === 'occupied' ? persons : 0;
+
+                const nextKey = getRecordKey(nextPeriod, room.id);
                 appState.records[nextKey] = {
                     recordKey: nextKey,
                     month: nextPeriod,
                     roomId: room.id,
-                    prevElec: currRec.currElec,
-                    currElec: currRec.currElec,
-                    prevWater: persons,
-                    currWater: persons,
-                    otherFee: currRec.otherFee,
-                    otherNote: currRec.otherNote,
-                    rent: room.status === 'occupied' ? Number(room.rent) : 0,
+                    prevElec: lastElec,
+                    currElec: lastElec,
+                    prevWater: room.prevWater,
+                    currWater: room.prevWater,
+                    otherFee: 0,
+                    otherNote: '',
+                    rent: room.status === 'occupied' ? room.rent : 0,
                     paid: false
                 };
             });
 
-            appState.currentPeriod = nextPeriod;
-            updateUIHeaders();
-            await saveToGoogleSheets(`ยกยอดมิเตอร์ไฟไปเดือน ${MONTH_NAMES[nextPeriod]} และซิงค์ลง Sheet แล้ว`);
-            renderAllViews();
+            select.selectedIndex = nextIdx;
+            changeBillingPeriod();
+            scheduleAutoSync('carry-forward');
+            showToast(`ยกยอดมิเตอร์ไฟไปเดือน ${MONTH_NAMES[nextPeriod]} เรียบร้อยแล้ว!`, 'success');
         }
 
-        // ==================== 3. BILLING & INVOICE LOGIC ====================
+        // ==================== 3. BILLING & INVOICE RENDERING ====================
         function setBillType(type) {
             appState.selectedBillType = type;
             document.querySelectorAll('.bill-type-btn').forEach(btn => {
-                if (btn.dataset.type === type) {
+                const isSelected = btn.getAttribute('data-type') === type;
+                if (isSelected) {
                     btn.className = 'bill-type-btn active flex items-center justify-center gap-2 p-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-medium text-sm transition';
                 } else {
                     btn.className = 'bill-type-btn flex items-center justify-center gap-2 p-3 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-medium text-sm transition';
                 }
             });
-            renderBillsGrid();
+            renderBillsList();
         }
 
-        function getBillTypeInfo(type) {
-            switch (type) {
-                case 'ELECTRIC':
-                    return { title: 'ใบแจ้งหนี้ค่าไฟฟ้า', short: 'เฉพาะค่าไฟฟ้า', badgeColor: 'bg-amber-100 text-amber-800' };
-                case 'WATER':
-                    return { title: 'ใบแจ้งหนี้ค่าน้ำประปา', short: 'เฉพาะค่าน้ำประปา', badgeColor: 'bg-blue-100 text-blue-800' };
-                case 'RENT':
-                    return { title: 'ใบแจ้งหนี้ค่าเช่าห้องพัก', short: 'เฉพาะค่าห้องพัก', badgeColor: 'bg-emerald-100 text-emerald-800' };
-                default:
-                    return { title: 'ใบแจ้งหนี้ / ใบเสร็จรับเงิน', short: 'บิลรวมทั้งหมด', badgeColor: 'bg-indigo-100 text-indigo-800' };
-            }
-        }
-
-        function getAmountByBillType(calc, type) {
-            switch (type) {
-                case 'ELECTRIC': return calc.elecTotal;
-                case 'WATER': return calc.waterTotal;
-                case 'RENT': return calc.rentTotal + calc.otherTotal;
-                default: return calc.grandTotal;
-            }
-        }
-
-        function renderBillsGrid() {
+        function renderBillsList() {
             const grid = document.getElementById('bills-list-grid');
+            if (!grid) return;
             grid.innerHTML = '';
+
             const type = appState.selectedBillType;
             const typeInfo = getBillTypeInfo(type);
 
             appState.rooms.forEach(room => {
-                const calc = calculateRoomBill(room.id);
                 const isOccupied = room.status === 'occupied';
-                const displayAmount = isOccupied ? getAmountByBillType(calc, type) : 0;
+                const calc = calculateRoomBill(room.id);
+                const amount = getAmountByBillType(calc, type);
 
                 const card = document.createElement('div');
-                card.className = `bg-white rounded-2xl border ${isOccupied ? 'border-slate-200' : 'border-slate-200 opacity-60'} p-5 shadow-sm flex flex-col justify-between`;
-
+                card.className = `bg-white rounded-2xl border ${isOccupied ? 'border-slate-200' : 'border-dashed border-slate-300 opacity-60'} p-5 shadow-xs flex flex-col justify-between space-y-4`;
                 card.innerHTML = `
                     <div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-lg font-bold text-slate-800">ห้อง ${room.id}</span>
-                            <span class="text-xs font-medium px-2.5 py-1 rounded-full ${typeInfo.badgeColor}">
-                                ${typeInfo.short}
-                            </span>
+                        <div class="flex justify-between items-center">
+                            <span class="text-lg font-bold text-slate-800">${room.name}</span>
+                            <span class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700">${typeInfo.badge}</span>
                         </div>
-                        <p class="text-sm font-medium text-slate-700 mb-1">${isOccupied ? room.tenant : 'ห้องว่าง'}</p>
-                        <p class="text-xs text-slate-400 mb-4">รอบบิล: ${MONTH_NAMES[appState.currentPeriod]}</p>
+                        <p class="text-sm text-slate-600 mt-1">${isOccupied ? room.tenant : 'ห้องว่าง'}</p>
 
-                        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-100 mb-4">
-                            <p class="text-xs text-slate-500">ยอดที่ต้องชำระ (${typeInfo.short})</p>
-                            <p class="text-2xl font-bold text-indigo-600 mt-0.5">฿${formatMoney(displayAmount)}</p>
-                        </div>
+                        ${isOccupied ? `
+                            <div class="mt-4 bg-slate-50 p-3.5 rounded-xl border border-slate-100 space-y-1.5 text-xs">
+                                ${(type === 'ALL' || type === 'RENT') ? `<div class="flex justify-between"><span>ค่าเช่าห้อง:</span><span class="font-medium">฿${formatMoney(calc.rentTotal)}</span></div>` : ''}
+                                ${(type === 'ALL' || type === 'ELECTRIC') ? `<div class="flex justify-between"><span>ค่าไฟ (${calc.elecUnits} หน่วย):</span><span class="font-medium text-amber-600">฿${formatMoney(calc.elecTotal)}</span></div>` : ''}
+                                ${(type === 'ALL' || type === 'WATER') ? `<div class="flex justify-between"><span>ค่าน้ำ (${calc.waterPersons} คน):</span><span class="font-medium text-blue-600">฿${formatMoney(calc.waterTotal)}</span></div>` : ''}
+                                ${(type === 'ALL' || type === 'RENT') && calc.otherTotal > 0 ? `<div class="flex justify-between"><span>ค่าอื่นๆ:</span><span class="font-medium">฿${formatMoney(calc.otherTotal)}</span></div>` : ''}
+                            </div>
+                        ` : ''}
                     </div>
 
-                    <button onclick="openSingleBillModal('${room.id}')" ${!isOccupied ? 'disabled' : ''} class="w-full py-2.5 px-4 rounded-xl ${isOccupied ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm' : 'bg-slate-200 text-slate-400 cursor-not-allowed'} text-sm font-medium transition flex items-center justify-center gap-2">
-                        <i data-lucide="eye" class="w-4 h-4"></i>
-                        <span>เปิดดูบิล / ดาวน์โหลด</span>
-                    </button>
+                    ${isOccupied ? `
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                            <div>
+                                <span class="text-[11px] text-slate-400 block">ยอดตามบิลที่เลือก</span>
+                                <span class="text-xl font-bold text-indigo-600">฿${formatMoney(amount)}</span>
+                            </div>
+                            <button onclick="openSingleBillModal('${room.id}')" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition shadow-xs">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                                <span>ดูบิล / โหลด</span>
+                            </button>
+                        </div>
+                    ` : `<div class="text-xs text-slate-400 text-center py-2">ไม่มีรายการออกบิล</div>`}
                 `;
                 grid.appendChild(card);
             });
-            lucide.createIcons();
         }
 
-        // ==================== INVOICE MODAL & HTML GENERATOR ====================
         function openSingleBillModal(roomId) {
             modalPreviewMode = 'SINGLE';
             modalPreviewRoomId = roomId;
-            document.getElementById('modal-invoice-title').textContent = `ใบแจ้งหนี้ห้อง ${roomId} (${MONTH_NAMES[appState.currentPeriod]})`;
+            document.getElementById('modal-invoice-title').textContent = `ใบแจ้งหนี้ ห้อง ${roomId} (${MONTH_NAMES[appState.currentPeriod]})`;
             document.getElementById('btn-copy-line').classList.remove('hidden');
             document.getElementById('btn-download-png').classList.remove('hidden');
-            updateModalTypeButtons();
-            renderInvoicePaper();
+            document.getElementById('btn-download-png-text').textContent = 'โหลดรูป (PNG)';
+            syncModalBillTypeButtons();
             document.getElementById('modal-invoice').classList.remove('hidden');
+            renderInvoicePaper();
             lucide.createIcons();
         }
 
         function openAllBillsModal() {
             modalPreviewMode = 'ALL';
-            document.getElementById('modal-invoice-title').textContent = `พิมพ์บิลรวมทุกห้องที่มีผู้เช่า (${MONTH_NAMES[appState.currentPeriod]})`;
+            document.getElementById('modal-invoice-title').textContent = `ใบแจ้งหนี้รวมทุกห้อง (${MONTH_NAMES[appState.currentPeriod]})`;
             document.getElementById('btn-copy-line').classList.add('hidden');
-            document.getElementById('btn-download-png').classList.add('hidden');
-            updateModalTypeButtons();
-            renderInvoicePaper();
+            document.getElementById('btn-download-png').classList.remove('hidden');
+            document.getElementById('btn-download-png-text').textContent = 'โหลดรูปทั้งหมด (PNG)';
+            syncModalBillTypeButtons();
             document.getElementById('modal-invoice').classList.remove('hidden');
+            renderInvoicePaper();
             lucide.createIcons();
         }
 
@@ -1771,17 +1709,89 @@
 
         function changeModalBillType(type) {
             setBillType(type);
-            updateModalTypeButtons();
+            syncModalBillTypeButtons();
             renderInvoicePaper();
         }
 
-        function updateModalTypeButtons() {
-            document.querySelectorAll('.modal-type-btn').forEach(btn => {
-                if (btn.dataset.modalType === appState.selectedBillType) {
-                    btn.className = 'modal-type-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-sm transition';
-                } else {
-                    btn.className = 'modal-type-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200 transition';
+        function syncModalBillTypeButtons() {
+            document.querySelectorAll('.modal-btype-btn').forEach(btn => {
+                const isSelected = btn.getAttribute('data-mtype') === appState.selectedBillType;
+                btn.className = isSelected
+                    ? 'modal-btype-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition whitespace-nowrap'
+                    : 'modal-btype-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-white transition whitespace-nowrap';
+            });
+        }
+
+        // ==================== PROMPTPAY EMVCO QR GENERATOR ====================
+        function crc16PromptPay(data) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < data.length; i++) {
+                crc ^= data.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    if ((crc & 0x8000) !== 0) {
+                        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+                    } else {
+                        crc = (crc << 1) & 0xFFFF;
+                    }
                 }
+            }
+            return crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function formatTlv(tag, value) {
+            const len = String(value.length).padStart(2, '0');
+            return `${tag}${len}${value}`;
+        }
+
+        function generatePromptPayPayload(targetId, amount = 0) {
+            const cleanId = String(targetId || '').replace(/[^0-9]/g, '');
+            if (!cleanId) return null;
+
+            let targetTag = '';
+            if (cleanId.length === 10 && cleanId.startsWith('0')) {
+                // เบอร์โทรศัพท์มือถือ (0891234567 -> 0066891234567)
+                targetTag = formatTlv('01', '0066' + cleanId.substring(1));
+            } else if (cleanId.length === 13) {
+                // เลขบัตรประชาชน / Tax ID 13 หลัก
+                targetTag = formatTlv('02', cleanId);
+            } else if (cleanId.length === 15) {
+                // e-Wallet ID 15 หลัก
+                targetTag = formatTlv('03', cleanId);
+            } else {
+                return null;
+            }
+
+            const merchantInfo = formatTlv('00', 'A000000677010111') + targetTag;
+            const hasAmount = Number(amount) > 0;
+
+            let payload = '';
+            payload += formatTlv('00', '01'); // Payload Format Indicator
+            payload += formatTlv('01', hasAmount ? '12' : '11'); // 11 = Static, 12 = Dynamic (ระบุยอดเงิน)
+            payload += formatTlv('29', merchantInfo); // Merchant Account Information (PromptPay)
+            payload += formatTlv('53', '764'); // Currency Code: THB (764)
+            if (hasAmount) {
+                payload += formatTlv('54', Number(amount).toFixed(2)); // Transaction Amount
+            }
+            payload += formatTlv('58', 'TH'); // Country Code: TH
+            payload += '6304'; // CRC Tag & Length
+
+            return payload + crc16PromptPay(payload);
+        }
+
+        function renderQrCodesInContainer(container) {
+            if (!container || typeof QRCode === 'undefined') return;
+            container.querySelectorAll('.promptpay-qr-canvas').forEach(el => {
+                const payload = el.getAttribute('data-payload');
+                if (!payload) return;
+                el.innerHTML = '';
+                new QRCode(el, {
+                    text: payload,
+                    width: 112,
+                    height: 112,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
             });
         }
 
@@ -1791,136 +1801,153 @@
             const typeInfo = getBillTypeInfo(selectedBillType);
             const netTotal = getAmountByBillType(calc, selectedBillType);
             const todayStr = new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+            const qrAmount = settings.promptpayLockAmount ? netTotal : 0;
+            const promptpayPayload = generatePromptPayPayload(settings.promptpayId, qrAmount);
 
-            let rowsHTML = '';
-            let rowNum = 1;
+            let rowIndex = 1;
+            let rowsHtml = '';
 
             if (selectedBillType === 'ALL' || selectedBillType === 'RENT') {
-                rowsHTML += `
+                rowsHtml += `
                     <tr class="border-b border-slate-200">
-                        <td class="py-3 px-3 text-center text-slate-600">${rowNum++}</td>
-                        <td class="py-3 px-3 font-medium text-slate-800">ค่าเช่าห้องพักประจำเดือน (${MONTH_NAMES[currentPeriod]})</td>
-                        <td class="py-3 px-3 text-center text-slate-500">-</td>
-                        <td class="py-3 px-3 text-right text-slate-600">${formatMoney(calc.rentTotal)}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-slate-800">${formatMoney(calc.rentTotal)}</td>
+                        <td class="py-3.5 px-4 text-center text-slate-600">${rowIndex++}</td>
+                        <td class="py-3.5 px-4 font-medium text-slate-800">ค่าเช่าห้องพักประจำเดือน (${MONTH_NAMES[currentPeriod]})</td>
+                        <td class="py-3.5 px-4 text-center text-slate-600">-</td>
+                        <td class="py-3.5 px-4 text-right text-slate-600">${formatMoney(calc.rentTotal)}</td>
+                        <td class="py-3.5 px-4 text-right font-semibold text-slate-900">${formatMoney(calc.rentTotal)}</td>
                     </tr>
                 `;
             }
 
             if (selectedBillType === 'ALL' || selectedBillType === 'ELECTRIC') {
-                rowsHTML += `
+                const minNote = calc.isElecMinApplied ? ` <span class="text-xs text-rose-600 font-medium">(คิดอัตราขั้นต่ำ ฿${formatMoney(settings.elecMin)})</span>` : '';
+                rowsHtml += `
                     <tr class="border-b border-slate-200">
-                        <td class="py-3 px-3 text-center text-slate-600">${rowNum++}</td>
-                        <td class="py-3 px-3">
-                            <div class="font-medium text-slate-800">ค่าไฟฟ้า ${calc.isElecMinApplied ? '<span class="text-xs text-amber-600">(คิดอัตราขั้นต่ำ)</span>' : ''}</div>
-                            <div class="text-xs text-slate-500">เลขมิเตอร์: ${calc.rec.prevElec} → ${calc.rec.currElec}</div>
+                        <td class="py-3.5 px-4 text-center text-slate-600">${rowIndex++}</td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-medium text-slate-800">ค่าไฟฟ้า${minNote}</p>
+                            <p class="text-xs text-slate-500">เลขมิเตอร์: ${calc.rec.prevElec} → ${calc.rec.currElec}</p>
                         </td>
-                        <td class="py-3 px-3 text-center font-medium text-slate-700">${calc.elecUnits} หน่วย</td>
-                        <td class="py-3 px-3 text-right text-slate-600">${calc.isElecMinApplied ? 'ขั้นต่ำ' : formatMoney(settings.elecRate)}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-slate-800">${formatMoney(calc.elecTotal)}</td>
+                        <td class="py-3.5 px-4 text-center text-slate-700 font-medium">${calc.elecUnits} หน่วย</td>
+                        <td class="py-3.5 px-4 text-right text-slate-600">${formatMoney(settings.elecRate)}</td>
+                        <td class="py-3.5 px-4 text-right font-semibold text-slate-900">${formatMoney(calc.elecTotal)}</td>
                     </tr>
                 `;
             }
 
             if (selectedBillType === 'ALL' || selectedBillType === 'WATER') {
-                rowsHTML += `
+                rowsHtml += `
                     <tr class="border-b border-slate-200">
-                        <td class="py-3 px-3 text-center text-slate-600">${rowNum++}</td>
-                        <td class="py-3 px-3">
-                            <div class="font-medium text-slate-800">ค่าน้ำประปา (คิดตามจำนวนผู้พักอาศัย)</div>
-                            <div class="text-xs text-slate-500">จำนวนผู้พัก ${calc.waterPersons} คน × ${formatMoney(settings.waterRate)} บาท/คน</div>
+                        <td class="py-3.5 px-4 text-center text-slate-600">${rowIndex++}</td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-medium text-slate-800">ค่าน้ำประปา (คิดตามจำนวนผู้พักอาศัย)</p>
+                            <p class="text-xs text-slate-500">จำนวนผู้พัก ${calc.waterPersons} คน × ${formatMoney(settings.waterRate)} บาท/คน</p>
                         </td>
-                        <td class="py-3 px-3 text-center font-medium text-slate-700">${calc.waterPersons} คน</td>
-                        <td class="py-3 px-3 text-right text-slate-600">${formatMoney(settings.waterRate)}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-slate-800">${formatMoney(calc.waterTotal)}</td>
+                        <td class="py-3.5 px-4 text-center text-slate-700 font-medium">${calc.waterPersons} คน</td>
+                        <td class="py-3.5 px-4 text-right text-slate-600">${formatMoney(settings.waterRate)}</td>
+                        <td class="py-3.5 px-4 text-right font-semibold text-slate-900">${formatMoney(calc.waterTotal)}</td>
                     </tr>
                 `;
             }
 
             if ((selectedBillType === 'ALL' || selectedBillType === 'RENT') && calc.otherTotal > 0) {
-                rowsHTML += `
+                rowsHtml += `
                     <tr class="border-b border-slate-200">
-                        <td class="py-3 px-3 text-center text-slate-600">${rowNum++}</td>
-                        <td class="py-3 px-3 font-medium text-slate-800">${calc.rec.otherNote || 'ค่าใช้จ่ายอื่นๆ'}</td>
-                        <td class="py-3 px-3 text-center text-slate-500">1 รายการ</td>
-                        <td class="py-3 px-3 text-right text-slate-600">${formatMoney(calc.otherTotal)}</td>
-                        <td class="py-3 px-3 text-right font-semibold text-slate-800">${formatMoney(calc.otherTotal)}</td>
+                        <td class="py-3.5 px-4 text-center text-slate-600">${rowIndex++}</td>
+                        <td class="py-3.5 px-4 font-medium text-slate-800">${calc.rec.otherNote || 'ค่าบริการ / ค่าใช้จ่ายอื่นๆ'}</td>
+                        <td class="py-3.5 px-4 text-center text-slate-600">-</td>
+                        <td class="py-3.5 px-4 text-right text-slate-600">${formatMoney(calc.otherTotal)}</td>
+                        <td class="py-3.5 px-4 text-right font-semibold text-slate-900">${formatMoney(calc.otherTotal)}</td>
                     </tr>
                 `;
             }
 
             return `
-                <div class="invoice-paper page-break bg-white p-6 sm:p-10 rounded-2xl shadow-lg border border-slate-200 font-sarabun text-slate-800">
-                    <!-- Header -->
-                    <div class="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-800 pb-5 gap-4">
-                        <div>
-                            <h1 class="text-xl sm:text-2xl font-bold text-slate-900">${settings.dormName}</h1>
-                            <p class="text-xs sm:text-sm text-slate-600 mt-1">${settings.dormAddress}</p>
-                            <p class="text-xs sm:text-sm text-slate-600">โทร: ${settings.dormPhone}</p>
+                <div class="invoice-scale-box page-break" data-room-id="${roomId}">
+                    <div class="invoice-paper bg-white rounded-2xl shadow-lg border border-slate-200 p-8 font-sarabun text-slate-800" data-room-id="${roomId}">
+                        <!-- Top Dorm Header -->
+                        <div class="flex justify-between items-start border-b-2 border-indigo-600 pb-5 gap-4">
+                            <div>
+                                <h2 class="text-2xl font-bold text-slate-900">${settings.dormName}</h2>
+                                <p class="text-xs text-slate-600 mt-1 max-w-md">${settings.dormAddress}</p>
+                                <p class="text-xs text-slate-600 mt-0.5">โทร: ${settings.dormPhone}</p>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <span class="inline-block px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-sm border border-indigo-200">
+                                    ${typeInfo.title}
+                                </span>
+                                <p class="text-xs text-slate-500 mt-2">วันที่ออกบิล: ${todayStr}</p>
+                                <p class="text-xs text-slate-500">เลขที่อ้างอิง: INV-${currentPeriod.replace('-', '')}-${roomId}</p>
+                            </div>
                         </div>
-                        <div class="sm:text-right">
-                            <span class="inline-block px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-slate-800 text-white mb-1">
-                                ${typeInfo.title}
-                            </span>
-                            <p class="text-xs text-slate-500">เลขที่บิล: INV-${currentPeriod.replace('-', '')}-${roomId}</p>
-                            <p class="text-xs text-slate-500">วันที่ออกบิล: ${todayStr}</p>
-                        </div>
-                    </div>
 
-                    <!-- Tenant & Room Info -->
-                    <div class="grid grid-cols-2 gap-4 py-4 bg-slate-50 px-4 rounded-xl my-5 border border-slate-200/80 text-sm">
-                        <div>
-                            <p class="text-xs text-slate-500">ผู้เช่า / ลูกบ้าน:</p>
-                            <p class="font-bold text-base text-slate-900">${calc.room.tenant}</p>
-                            <p class="text-xs text-slate-600">สถานะ: ${calc.rec.paid ? 'ชำระเงินเรียบร้อยแล้ว' : 'รอการชำระเงิน'}</p>
+                        <!-- Tenant & Room Info -->
+                        <div class="grid grid-cols-2 gap-4 my-5 bg-slate-50 p-4 rounded-xl border border-slate-200/80">
+                            <div>
+                                <p class="text-xs text-slate-500">ผู้เช่า / ลูกบ้าน:</p>
+                                <p class="text-base font-bold text-slate-900 mt-0.5">${calc.room.tenant || '-'}</p>
+                                <p class="text-xs text-slate-500 mt-0.5">สถานะ: ${calc.rec.paid ? 'ชำระเงินเรียบร้อยแล้ว' : 'รอการชำระเงิน'}</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs text-slate-500">หมายเลขห้องพัก:</p>
+                                <p class="text-2xl font-bold text-indigo-700 mt-0.5">ห้อง ${roomId}</p>
+                                <p class="text-xs font-semibold text-slate-700 mt-0.5">ประจำเดือน: ${MONTH_NAMES[currentPeriod]}</p>
+                            </div>
                         </div>
-                        <div class="text-right">
-                            <p class="text-xs text-slate-500">หมายเลขห้องพัก:</p>
-                            <p class="font-bold text-xl text-indigo-700">ห้อง ${roomId}</p>
-                            <p class="text-xs font-semibold text-slate-700">ประจำเดือน: ${MONTH_NAMES[currentPeriod]}</p>
-                        </div>
-                    </div>
 
-                    <!-- Items Table -->
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm border-collapse">
-                            <thead>
-                                <tr class="bg-slate-800 text-white text-xs">
-                                    <th class="py-2.5 px-3 text-center rounded-tl-lg w-12">ลำดับ</th>
-                                    <th class="py-2.5 px-3 text-left">รายการ</th>
-                                    <th class="py-2.5 px-3 text-center">จำนวน</th>
-                                    <th class="py-2.5 px-3 text-right">ราคา/หน่วย</th>
-                                    <th class="py-2.5 px-3 text-right rounded-tr-lg">จำนวนเงิน (บาท)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${rowsHTML}
-                            </tbody>
-                            <tfoot>
-                                <tr class="bg-indigo-50/80 border-t-2 border-indigo-600">
-                                    <td colspan="4" class="py-3.5 px-4 text-right font-bold text-base text-slate-900">
-                                        ยอดรวมสุทธิที่ต้องชำระ (${typeInfo.short})
-                                    </td>
-                                    <td class="py-3.5 px-3 text-right font-bold text-xl text-indigo-700">
-                                        ฿${formatMoney(netTotal)}
-                                    </td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-
-                    <!-- Payment & Footer -->
-                    <div class="mt-6 pt-5 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center text-xs">
-                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1">
-                            <p class="font-bold text-slate-800 text-sm">ช่องทางการโอนเงินชำระค่าบริการ:</p>
-                            <p class="text-slate-700"><span class="text-slate-500">ธนาคาร:</span> ${settings.bankName}</p>
-                            <p class="text-slate-700"><span class="text-slate-500">เลขที่บัญชี:</span> <span class="font-bold text-indigo-700 text-sm">${settings.bankAccount}</span></p>
-                            <p class="text-slate-700"><span class="text-slate-500">ชื่อบัญชี:</span> ${settings.bankHolder}</p>
+                        <!-- Items Table -->
+                        <div class="overflow-hidden rounded-xl border border-slate-200">
+                            <table class="w-full text-sm border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-800 text-white text-xs">
+                                        <th class="py-3 px-4 text-center w-14">ลำดับ</th>
+                                        <th class="py-3 px-4 text-left">รายการ</th>
+                                        <th class="py-3 px-4 text-center w-24">จำนวน</th>
+                                        <th class="py-3 px-4 text-right w-24">ราคา/หน่วย</th>
+                                        <th class="py-3 px-4 text-right w-28">จำนวนเงิน (บาท)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${rowsHtml}
+                                </tbody>
+                                <tfoot>
+                                    <tr class="bg-indigo-50/90 border-t-2 border-indigo-200">
+                                        <td colspan="4" class="py-4 px-4 text-right font-bold text-base text-slate-800">
+                                            ยอดรวมสุทธิที่ต้องชำระ (${typeInfo.badge})
+                                        </td>
+                                        <td class="py-4 px-4 text-right font-bold text-2xl text-indigo-700">
+                                            ฿${formatMoney(netTotal)}
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
                         </div>
-                        <div class="text-center sm:text-right space-y-3">
-                            <p class="text-rose-600 font-medium">${settings.dueNote}</p>
-                            <div class="pt-4">
-                                <p class="text-slate-400">.......................................................</p>
+
+                        <!-- Payment & Footer -->
+                        <div class="mt-6 pt-5 border-t border-slate-200 flex flex-row justify-between items-center gap-4 text-xs">
+                            <div class="flex-1 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+                                <p class="font-bold text-slate-800 text-sm">ช่องทางการโอนเงินชำระค่าบริการ:</p>
+                                <p class="text-slate-700"><span class="text-slate-500">ธนาคาร:</span> ${settings.bankName}</p>
+                                <p class="text-slate-700"><span class="text-slate-500">เลขที่บัญชี / พร้อมเพย์:</span> <span class="font-bold text-indigo-700 text-sm">${settings.bankAccount || settings.promptpayId || '-'}</span></p>
+                                <p class="text-slate-700"><span class="text-slate-500">ชื่อบัญชี:</span> <span class="font-semibold text-slate-900">${settings.bankHolder}</span></p>
+                                <p class="text-rose-600 font-medium pt-1">${settings.dueNote}</p>
+                            </div>
+
+                            ${promptpayPayload ? `
+                            <!-- PromptPay QR Code Scan Box -->
+                            <div class="shrink-0 flex flex-col items-center justify-center bg-white p-2.5 rounded-xl border-2 border-indigo-100 shadow-xs">
+                                <div class="bg-[#003d6a] text-white text-[9px] font-bold px-2.5 py-0.5 rounded-t-md w-full text-center tracking-wider">THAI QR PAYMENT</div>
+                                <div class="p-1.5 bg-white">
+                                    <div class="promptpay-qr-canvas w-28 h-28 flex items-center justify-center" data-payload="${promptpayPayload}"></div>
+                                </div>
+                                <span class="text-[10px] font-bold text-indigo-700 mt-0.5">
+                                    ${settings.promptpayLockAmount ? `สแกนจ่าย ฿${formatMoney(netTotal)}` : 'สแกนพร้อมเพย์เพื่อโอน'}
+                                </span>
+                            </div>
+                            ` : ''}
+
+                            <div class="shrink-0 text-right self-end pb-1">
+                                <p class="text-slate-400">...........................................</p>
                                 <p class="text-slate-600 font-medium mt-1">ผู้รับเงิน / ผู้จัดการหอพัก</p>
                             </div>
                         </div>
@@ -1928,6 +1955,40 @@
                 </div>
             `;
         }
+
+        function adjustInvoiceScale() {
+            const modal = document.getElementById('modal-invoice');
+            const wrapper = document.getElementById('invoice-scroll-wrapper');
+            if (!modal || modal.classList.contains('hidden') || !wrapper) return;
+
+            const FIXED_WIDTH = 680;
+            const availableWidth = wrapper.clientWidth - 24;
+            const scale = availableWidth < FIXED_WIDTH ? (availableWidth / FIXED_WIDTH) : 1;
+
+            document.querySelectorAll('#print-area .invoice-scale-box').forEach(box => {
+                const paper = box.querySelector('.invoice-paper');
+                if (!paper) return;
+
+                paper.style.transform = 'none';
+                box.style.width = `${FIXED_WIDTH}px`;
+                box.style.height = 'auto';
+
+                const naturalHeight = paper.offsetHeight;
+
+                if (scale < 1) {
+                    paper.style.transformOrigin = 'top left';
+                    paper.style.transform = `scale(${scale})`;
+                    box.style.width = `${Math.floor(FIXED_WIDTH * scale)}px`;
+                    box.style.height = `${Math.ceil(naturalHeight * scale)}px`;
+                } else {
+                    paper.style.transform = 'none';
+                    box.style.width = `${FIXED_WIDTH}px`;
+                    box.style.height = `${naturalHeight}px`;
+                }
+            });
+        }
+
+        window.addEventListener('resize', adjustInvoiceScale);
 
         function renderInvoicePaper() {
             const printArea = document.getElementById('print-area');
@@ -1943,6 +2004,12 @@
                     printArea.innerHTML = occupiedRooms.map(r => generateInvoiceHTML(r.id)).join('');
                 }
             }
+
+            renderQrCodesInContainer(printArea);
+
+            requestAnimationFrame(() => {
+                adjustInvoiceScale();
+            });
         }
 
         // ==================== EXPORT ACTIONS (PRINT, PNG & LINE COPY) ====================
@@ -1956,47 +2023,72 @@
         }
 
         async function downloadBillAsImage() {
-            const papers = document.querySelectorAll('#print-area .invoice-paper');
+            const papers = Array.from(document.querySelectorAll('#print-area .invoice-paper'));
             if (!papers || papers.length === 0) return;
 
             const scrollWrapper = document.getElementById('invoice-scroll-wrapper');
             const prevScrollTop = scrollWrapper ? scrollWrapper.scrollTop : 0;
             if (scrollWrapper) scrollWrapper.scrollTop = 0;
 
-            showToast('กำลังสร้างไฟล์รูปภาพ PNG...', 'info');
+            const typeSuffix = appState.selectedBillType;
+            const totalCount = papers.length;
+
+            if (totalCount > 1) {
+                showToast(`กำลังสร้างไฟล์รูปภาพทั้งหมด ${totalCount} ห้อง กรุณารอสักครู่...`, 'info');
+            } else {
+                showToast('กำลังสร้างไฟล์รูปภาพ PNG...', 'info');
+            }
+
             try {
-                const targetElement = papers[0];
-                const canvas = await html2canvas(targetElement, {
-                    scale: 2,
-                    backgroundColor: '#ffffff',
-                    useCORS: true,
-                    logging: false,
-                    scrollX: 0,
-                    scrollY: -window.scrollY
-                });
+                for (let i = 0; i < totalCount; i++) {
+                    const targetElement = papers[i];
+                    const roomId = targetElement.getAttribute('data-room-id') || modalPreviewRoomId;
+                    const prevTransform = targetElement.style.transform;
 
-                const typeSuffix = appState.selectedBillType;
-                const fileName = `บิลห้อง_${modalPreviewRoomId}_${appState.currentPeriod}_${typeSuffix}.png`;
+                    targetElement.style.transform = 'none';
 
-                canvas.toBlob((blob) => {
-                    if (!blob) {
-                        showToast('ไม่สามารถสร้างไฟล์รูปภาพได้', 'error');
-                        return;
-                    }
-                    const blobUrl = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = blobUrl;
-                    link.download = fileName;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
-                    showToast('ดาวน์โหลดรูปภาพบิลเรียบร้อยแล้ว!', 'success');
-                }, 'image/png');
+                    const canvas = await html2canvas(targetElement, {
+                        scale: 2,
+                        width: 680,
+                        windowWidth: 1024,
+                        backgroundColor: '#ffffff',
+                        useCORS: true,
+                        logging: false
+                    });
+
+                    targetElement.style.transform = prevTransform;
+
+                    const fileName = `บิลห้อง_${roomId}_${appState.currentPeriod}_${typeSuffix}.png`;
+
+                    await new Promise((resolve) => {
+                        canvas.toBlob((blob) => {
+                            if (blob) {
+                                const blobUrl = URL.createObjectURL(blob);
+                                const link = document.createElement('a');
+                                link.href = blobUrl;
+                                link.download = fileName;
+                                document.body.appendChild(link);
+                                link.click();
+                                document.body.removeChild(link);
+                                setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+                            }
+                            // หน่วงเวลาเล็กน้อยระหว่างไฟล์ เพื่อให้เบราว์เซอร์ไม่บล็อกการดาวน์โหลดหลายไฟล์ต่อเนื่อง
+                            setTimeout(resolve, totalCount > 1 ? 450 : 100);
+                        }, 'image/png');
+                    });
+                }
+
+                showToast(
+                    totalCount > 1
+                        ? `ดาวน์โหลดรูปภาพบิลครบทั้ง ${totalCount} ห้องเรียบร้อยแล้ว!`
+                        : 'ดาวน์โหลดรูปภาพบิลเรียบร้อยแล้ว!',
+                    'success'
+                );
             } catch (err) {
                 console.error('PNG Export Error:', err);
                 showToast('เกิดข้อผิดพลาดในการสร้างรูปภาพ กรุณาลองกด พิมพ์ / PDF แทน', 'error');
             } finally {
+                adjustInvoiceScale();
                 if (scrollWrapper) scrollWrapper.scrollTop = prevScrollTop;
             }
         }
@@ -2102,7 +2194,6 @@
             room.rent = rent;
             room.prevElec = prevElec;
 
-            // อัปเดตจำนวนคนในบิลเดือนปัจจุบันด้วยหากมีข้อมูล
             const key = getRecordKey(appState.currentPeriod, room.id);
             if (appState.records[key]) {
                 appState.records[key].prevWater = room.prevWater;
@@ -2320,7 +2411,6 @@
                 });
             }
 
-            // Render Monthly Breakdown Table
             const tbody = document.getElementById('annual-table-body');
             const tfoot = document.getElementById('annual-table-foot');
             tbody.innerHTML = '';
@@ -2331,13 +2421,8 @@
                 tr.innerHTML = `
                     <td class="py-3 px-4 font-medium text-slate-800">${m.monthFull} ${thaiYear}</td>
                     <td class="py-3 px-4 text-right text-slate-700">฿${formatMoney(m.rent)}</td>
-                    <td class="py-3 px-4 text-right">
-                        <span class="text-xs text-slate-400 mr-1">(${formatMoney(m.elecUnits)} หน่วย)</span>
-                        <span class="font-medium text-amber-600">฿${formatMoney(m.elec)}</span>
-                    </td>
-                    <td class="py-3 px-4 text-right">
-                        <span class="font-medium text-blue-600">฿${formatMoney(m.water)}</span>
-                    </td>
+                    <td class="py-3 px-4 text-right text-amber-600">${formatMoney(m.elecUnits)} หน่วย / ฿${formatMoney(m.elec)}</td>
+                    <td class="py-3 px-4 text-right text-blue-600">฿${formatMoney(m.water)}</td>
                     <td class="py-3 px-4 text-right text-slate-600">฿${formatMoney(m.other)}</td>
                     <td class="py-3 px-4 text-right font-bold text-indigo-700">฿${formatMoney(m.total)}</td>
                 `;
@@ -2347,14 +2432,9 @@
             tfoot.innerHTML = `
                 <tr>
                     <td class="py-3.5 px-4">รวมทั้งหมดทั้งปี ${thaiYear}</td>
-                    <td class="py-3.5 px-4 text-right text-emerald-700">฿${formatMoney(summary.sumRent)}</td>
-                    <td class="py-3.5 px-4 text-right text-amber-700">
-                        <span class="text-xs font-normal mr-1">(${formatMoney(summary.sumElecUnits)} หน่วย)</span>
-                        ฿${formatMoney(summary.sumElec)}
-                    </td>
-                    <td class="py-3.5 px-4 text-right text-blue-700">
-                        ฿${formatMoney(summary.sumWater)}
-                    </td>
+                    <td class="py-3.5 px-4 text-right">฿${formatMoney(summary.sumRent)}</td>
+                    <td class="py-3.5 px-4 text-right text-amber-700">${formatMoney(summary.sumElecUnits)} หน่วย / ฿${formatMoney(summary.sumElec)}</td>
+                    <td class="py-3.5 px-4 text-right text-blue-700">฿${formatMoney(summary.sumWater)}</td>
                     <td class="py-3.5 px-4 text-right">฿${formatMoney(summary.sumOther)}</td>
                     <td class="py-3.5 px-4 text-right text-indigo-800 text-base">฿${formatMoney(summary.sumTotal)}</td>
                 </tr>
@@ -2368,9 +2448,9 @@
             const { monthlyStats, summary } = getAnnualDataset(year, roomFilter);
 
             const roomLabel = roomFilter === 'ALL' ? 'รวมทุกห้อง' : `ห้อง_${roomFilter}`;
-            let csvContent = '\uFEFF'; // UTF-8 BOM สำหรับเปิดภาษาไทยใน Excel ไม่เพี้ยน
+            let csvContent = '\uFEFF';
             csvContent += `รายงานสรุปรายรับหอพัก ประจำปี ${thaiYear} (${roomLabel})\n`;
-            csvContent += `เดือน,ค่าเช่าห้อง (บาท),หน่วยไฟฟ้า,ค่าไฟฟ้า (บาท),ค่าน้ำเหมาจ่าย (บาท),ค่าใช้จ่ายอื่นๆ (บาท),ยอดรวมสุทธิ (บาท)\n`;
+            csvContent += `เดือน,ค่าเช่าห้อง (บาท),หน่วยไฟฟ้า,ค่าไฟฟ้า (บาท),ค่าน้ำรายหัว (บาท),ค่าใช้จ่ายอื่นๆ (บาท),ยอดรวมสุทธิ (บาท)\n`;
 
             monthlyStats.forEach(m => {
                 csvContent += `"${m.monthFull} ${thaiYear}",${m.rent},${m.elecUnits},${m.elec},${m.water},${m.other},${m.total}\n`;
@@ -2386,7 +2466,7 @@
             showToast('ดาวน์โหลดไฟล์สรุปรายปี (CSV) เรียบร้อยแล้ว!', 'success');
         }
 
-        // ==================== 5. SETTINGS, ROOM RENT & API URL LOGIC ====================
+        // ==================== 5. SETTINGS, QR CODE & ROOM RENT LOGIC ====================
         function loadSettingsForm() {
             const s = appState.settings;
             document.getElementById('set-api-url').value = appState.apiUrl;
@@ -2400,8 +2480,32 @@
             document.getElementById('set-bank-account').value = s.bankAccount || '';
             document.getElementById('set-bank-holder').value = s.bankHolder || '';
             document.getElementById('set-due-note').value = s.dueNote || '';
+            document.getElementById('set-promptpay-id').value = s.promptpayId || '';
+            document.getElementById('set-promptpay-lock-amount').checked = s.promptpayLockAmount !== false;
 
+            updateSettingsQrPreview();
             renderSettingsRoomsTable();
+        }
+
+        function updateSettingsQrPreview() {
+            const box = document.getElementById('settings-qr-preview');
+            if (!box) return;
+            const ppId = document.getElementById('set-promptpay-id')?.value || appState.settings.promptpayId;
+            const payload = generatePromptPayPayload(ppId, 0);
+
+            if (payload && typeof QRCode !== 'undefined') {
+                box.innerHTML = '';
+                new QRCode(box, {
+                    text: payload,
+                    width: 92,
+                    height: 92,
+                    colorDark: '#0f172a',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            } else {
+                box.innerHTML = `<div class="text-center p-2 text-[10px] text-slate-400 leading-tight">กรอกเบอร์พร้อมเพย์<br>เพื่อดูตัวอย่าง QR</div>`;
+            }
         }
 
         function renderSettingsRoomsTable() {
@@ -2473,7 +2577,6 @@
                 }
             } else if (field === 'rent') {
                 room.rent = Number(value) || 0;
-                // อัปเดตค่าเช่าในบิลของรอบเดือนปัจจุบันด้วย (หากมีผู้เช่า)
                 const key = getRecordKey(appState.currentPeriod, roomId);
                 if (appState.records[key] && room.status === 'occupied') {
                     appState.records[key].rent = room.rent;
@@ -2516,6 +2619,7 @@
 
         function onSettingsFieldChange() {
             appState.settings = {
+                ...appState.settings,
                 dormName: document.getElementById('set-dorm-name').value.trim() || 'หอพักของเรา',
                 dormPhone: document.getElementById('set-dorm-phone').value.trim(),
                 dormAddress: document.getElementById('set-dorm-address').value.trim(),
@@ -2526,7 +2630,10 @@
                 bankName: document.getElementById('set-bank-name').value.trim(),
                 bankAccount: document.getElementById('set-bank-account').value.trim(),
                 bankHolder: document.getElementById('set-bank-holder').value.trim(),
-                dueNote: document.getElementById('set-due-note').value.trim()
+                dueNote: document.getElementById('set-due-note').value.trim(),
+                promptpayId: document.getElementById('set-promptpay-id').value.trim(),
+                promptpayLockAmount: document.getElementById('set-promptpay-lock-amount').checked,
+                qrImage: ''
             };
 
             updateUIHeaders();
@@ -2570,7 +2677,6 @@
             }, 3500);
         }
 
-        // Start App
         window.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>
