@@ -42,11 +42,18 @@
             #print-area, #print-area * {
                 visibility: visible;
             }
+            #modal-invoice {
+                position: static !important;
+                background: white !important;
+                overflow: visible !important;
+                display: block !important;
+            }
             #print-area {
                 position: absolute;
                 left: 0;
                 top: 0;
                 width: 100%;
+                max-width: 100% !important;
                 padding: 0;
                 margin: 0;
                 background: white !important;
@@ -266,7 +273,7 @@
                         </h2>
                         <p class="text-xs sm:text-sm text-slate-500 mt-1">
                             อัตราปัจจุบัน: ค่าไฟ <span id="rate-elec-badge" class="font-semibold text-amber-600">8</span> บาท/หน่วย (ขั้นต่ำ <span id="rate-elec-min-badge" class="font-semibold text-amber-600">100</span> บาท) | 
-                            ค่าน้ำเหมาจ่าย <span id="rate-water-flat-badge" class="font-semibold text-blue-600">150</span> บาท/เดือน
+                            ค่าน้ำ <span id="rate-water-person-badge" class="font-semibold text-blue-600">50</span> บาท/คน/เดือน
                         </p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
@@ -459,14 +466,14 @@
                 <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                     <div class="flex justify-between items-start">
                         <div>
-                            <p class="text-xs text-slate-500 font-medium">ยอดค่าน้ำเหมาจ่ายรวมทั้งปี</p>
+                            <p class="text-xs text-slate-500 font-medium">ยอดค่าน้ำประปารวมทั้งปี</p>
                             <p class="text-2xl font-bold text-blue-600 mt-1" id="kpi-annual-water">฿0</p>
                         </div>
                         <div class="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
                             <i data-lucide="droplets" class="w-5 h-5"></i>
                         </div>
                     </div>
-                    <p class="text-xs text-slate-500 mt-3" id="kpi-annual-water-note">คิดแบบเหมาจ่ายรายเดือน</p>
+                    <p class="text-xs text-slate-500 mt-3" id="kpi-annual-water-note">คิดตามจำนวนคนพัก (฿50/คน)</p>
                 </div>
             </div>
 
@@ -512,7 +519,7 @@
                                 <th class="py-3.5 px-4">เดือน</th>
                                 <th class="py-3.5 px-4 text-right">ค่าเช่าห้อง (฿)</th>
                                 <th class="py-3.5 px-4 text-right">ค่าไฟ (หน่วย / ฿)</th>
-                                <th class="py-3.5 px-4 text-right">ค่าน้ำเหมาจ่าย (฿)</th>
+                                <th class="py-3.5 px-4 text-right">ค่าน้ำรายหัว (฿)</th>
                                 <th class="py-3.5 px-4 text-right">ค่าอื่นๆ (฿)</th>
                                 <th class="py-3.5 px-4 text-right text-indigo-700">ยอดรวมสุทธิ (฿)</th>
                             </tr>
@@ -586,6 +593,7 @@
                                 <th class="py-3 px-3 rounded-tl-xl">ห้อง</th>
                                 <th class="py-3 px-3">สถานะ</th>
                                 <th class="py-3 px-3">ชื่อผู้เช่า / เบอร์โทร</th>
+                                <th class="py-3 px-3 text-center">ผู้พัก (คน)</th>
                                 <th class="py-3 px-3 text-right">ค่าเช่าห้อง (บาท/เดือน)</th>
                                 <th class="py-3 px-3 text-right rounded-tr-xl">มิเตอร์ไฟตั้งต้น</th>
                             </tr>
@@ -628,7 +636,7 @@
 
                 <!-- Utility Rates -->
                 <div class="space-y-4 pt-4 border-t border-slate-100">
-                    <h3 class="text-sm font-semibold text-indigo-600 uppercase tracking-wider">2. อัตราค่าไฟฟ้า (มีขั้นต่ำ) & ค่าน้ำเหมาจ่าย</h3>
+                    <h3 class="text-sm font-semibold text-indigo-600 uppercase tracking-wider">2. อัตราค่าไฟฟ้า (มีขั้นต่ำ) & ค่าน้ำรายหัว (บาท/คน)</h3>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-slate-700 mb-1">ค่าไฟต่อหน่วย (บาท)</label>
@@ -645,10 +653,10 @@
                             </div>
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-700 mb-1">ค่าน้ำเหมาจ่ายต่อเดือน (บาท)</label>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ค่าน้ำต่อคน / เดือน (บาท)</label>
                             <div class="relative">
-                                <input type="number" step="10" id="set-water-flat" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-blue-600">
-                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">บาท/เดือน</span>
+                                <input type="number" step="10" id="set-water-person-rate" oninput="onSettingsFieldChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-blue-600">
+                                <span class="absolute right-3 top-2.5 text-xs text-slate-400">บาท/คน</span>
                             </div>
                         </div>
                     </div>
@@ -717,6 +725,10 @@
                         <label class="block text-sm font-medium text-slate-700 mb-1">เบอร์โทรศัพท์</label>
                         <input type="text" id="edit-tenant-phone" placeholder="08X-XXX-XXXX" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm">
                     </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนผู้พักอาศัย (คน)</label>
+                        <input type="number" min="1" max="10" id="edit-room-occupants" value="1" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-500 text-sm font-semibold text-blue-600">
+                    </div>
                 </div>
 
                 <div>
@@ -724,10 +736,6 @@
                     <input type="number" id="edit-room-rent" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 text-sm font-semibold text-indigo-600">
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-600 mb-1">มิเตอร์ไฟตั้งต้น (prevElec)</label>
-                        <input type="number" id="edit-room-prev-elec" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
                 <div class="grid grid-cols-1 gap-3 pt-2 border-t border-slate-100">
                     <div>
                         <label class="block text-xs font-medium text-slate-600 mb-1">มิเตอร์ไฟตั้งต้น (prevElec)</label>
@@ -775,7 +783,7 @@
                     <i data-lucide="image" class="w-4 h-4"></i>
                     <span>โหลดรูป (PNG)</span>
                 </button>
-                <button onclick="window.print()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm">
+                <button onclick="printInvoiceModal()" class="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition shadow-sm">
                     <i data-lucide="printer" class="w-4 h-4"></i>
                     <span>พิมพ์ / PDF</span>
                 </button>
@@ -783,7 +791,7 @@
         </div>
 
         <!-- Scrollable Invoice Preview Container -->
-        <div class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center items-start bg-slate-200/70">
+        <div id="invoice-scroll-wrapper" class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center items-start bg-slate-200/70">
             <div id="print-area" class="w-full max-w-2xl space-y-8">
                 <!-- Invoice Paper(s) rendered here -->
             </div>
@@ -816,9 +824,9 @@
             dormName: 'หอพักสุขสบาย เรสซิเดนซ์',
             dormAddress: '123/45 หมู่ 5 ต.ดีลัง อ.พัฒนานิคม จ.ลพบุรี 15140',
             dormPhone: '089-123-4567',
-            elecRate: 8,
-            elecMin: 100,
-            waterRate: 150, // ใช้เก็บค่าน้ำเหมาจ่ายต่อเดือน (รองรับคอลัมน์ waterRate เดิมใน Sheet)
+            elecRate: 7,
+            elecMin: 150,
+            waterRate: 50, // อัตราค่าน้ำต่อคน (บาท/คน/เดือน)
             waterMin: 0,
             bankName: 'ธนาคารกสิกรไทย (KBank)',
             bankAccount: '012-3-45678-9',
@@ -827,15 +835,15 @@
         };
 
         const DEFAULT_ROOMS = [
-            { id: '101', name: 'ห้อง 101', tenant: 'คุณกิตติพงษ์ รักเรียน', phone: '081-234-5678', status: 'occupied', rent: 3500, prevElec: 1350, prevWater: 270 },
-            { id: '102', name: 'ห้อง 102', tenant: 'คุณสุดารัตน์ ใจงาม', phone: '082-345-6789', status: 'occupied', rent: 3500, prevElec: 2100, prevWater: 430 },
-            { id: '103', name: 'ห้อง 103', tenant: 'คุณณัฐวุฒิ มั่นคง', phone: '083-456-7890', status: 'occupied', rent: 3500, prevElec: 1880, prevWater: 270 },
-            { id: '104', name: 'ห้อง 104', tenant: 'คุณปิยะธิดา สดใส', phone: '084-567-8901', status: 'occupied', rent: 3800, prevElec: 3050, prevWater: 500 },
-            { id: '105', name: 'ห้อง 105', tenant: '', phone: '', status: 'vacant', rent: 3800, prevElec: 1100, prevWater: 190 },
-            { id: '106', name: 'ห้อง 106', tenant: 'คุณธนากร เจริญสุข', phone: '086-789-0123', status: 'occupied', rent: 3800, prevElec: 2620, prevWater: 380 },
-            { id: '107', name: 'ห้อง 107', tenant: 'คุณวรรณิศา พาเพลิน', phone: '087-890-1234', status: 'occupied', rent: 4000, prevElec: 1750, prevWater: 320 },
-            { id: '108', name: 'ห้อง 108', tenant: 'คุณเอกชัย ชนะเลิศ', phone: '088-901-2345', status: 'occupied', rent: 4000, prevElec: 2950, prevWater: 460 },
-            { id: '109', name: 'ห้อง 109', tenant: 'คุณชลธิชา แสนดี', phone: '089-012-3456', status: 'occupied', rent: 4200, prevElec: 1530, prevWater: 270 }
+            { id: '101', name: 'ห้อง 101', tenant: 'คุณกิตติพงษ์ รักเรียน', phone: '081-234-5678', status: 'occupied', rent: 3500, prevElec: 1350, prevWater: 1 },
+            { id: '102', name: 'ห้อง 102', tenant: 'คุณสุดารัตน์ ใจงาม', phone: '082-345-6789', status: 'occupied', rent: 3500, prevElec: 2100, prevWater: 2 },
+            { id: '103', name: 'ห้อง 103', tenant: 'คุณณัฐวุฒิ มั่นคง', phone: '083-456-7890', status: 'occupied', rent: 3500, prevElec: 1880, prevWater: 1 },
+            { id: '104', name: 'ห้อง 104', tenant: 'คุณปิยะธิดา สดใส', phone: '084-567-8901', status: 'occupied', rent: 3800, prevElec: 3050, prevWater: 2 },
+            { id: '105', name: 'ห้อง 105', tenant: '', phone: '', status: 'vacant', rent: 3800, prevElec: 1100, prevWater: 0 },
+            { id: '106', name: 'ห้อง 106', tenant: 'คุณธนากร เจริญสุข', phone: '086-789-0123', status: 'occupied', rent: 3800, prevElec: 2620, prevWater: 1 },
+            { id: '107', name: 'ห้อง 107', tenant: 'คุณวรรณิศา พาเพลิน', phone: '087-890-1234', status: 'occupied', rent: 4000, prevElec: 1750, prevWater: 2 },
+            { id: '108', name: 'ห้อง 108', tenant: 'คุณเอกชัย ชนะเลิศ', phone: '088-901-2345', status: 'occupied', rent: 4000, prevElec: 2950, prevWater: 1 },
+            { id: '109', name: 'ห้อง 109', tenant: 'คุณชลธิชา แสนดี', phone: '089-012-3456', status: 'occupied', rent: 4200, prevElec: 1530, prevWater: 1 }
         ];
 
         // Global Application State
@@ -1011,26 +1019,34 @@
                 } else {
                     document.getElementById('empty-sheet-banner').classList.add('hidden');
                     if (hasSettings) {
+                        const sheetElecMin = Number(data.settings.elecMin);
                         appState.settings = {
                             ...DEFAULT_SETTINGS,
                             ...data.settings,
                             elecRate: Number(data.settings.elecRate ?? DEFAULT_SETTINGS.elecRate),
-                            elecMin: Number(data.settings.elecMin ?? DEFAULT_SETTINGS.elecMin),
+                            elecMin: (!isNaN(sheetElecMin) && data.settings.elecMin !== '' && data.settings.elecMin !== undefined) ? sheetElecMin : DEFAULT_SETTINGS.elecMin,
                             waterRate: Number(data.settings.waterRate ?? DEFAULT_SETTINGS.waterRate),
                             waterMin: Number(data.settings.waterMin ?? 0)
                         };
                     }
                     if (hasRooms) {
-                        appState.rooms = data.rooms.map(r => ({
-                            id: String(r.id),
-                            name: r.name || `ห้อง ${r.id}`,
-                            tenant: r.tenant || '',
-                            phone: r.phone || '',
-                            status: r.status || 'vacant',
-                            rent: Number(r.rent) || 0,
-                            prevElec: Number(r.prevElec) || 0,
-                            prevWater: Number(r.prevWater) || 0
-                        }));
+                        appState.rooms = data.rooms.map(r => {
+                            const status = r.status || 'vacant';
+                            // ใช้คอลัมน์ prevWater ใน Sheet เก็บจำนวนผู้พัก (คน) เพื่อไม่ต้องแก้โครงสร้าง Sheet
+                            let occ = Number(r.prevWater);
+                            if (status === 'occupied' && (!occ || occ > 20)) occ = 1;
+                            if (status !== 'occupied') occ = 0;
+                            return {
+                                id: String(r.id),
+                                name: r.name || `ห้อง ${r.id}`,
+                                tenant: r.tenant || '',
+                                phone: r.phone || '',
+                                status: status,
+                                rent: Number(r.rent) || 0,
+                                prevElec: Number(r.prevElec) || 0,
+                                prevWater: occ
+                            };
+                        });
                     }
                     if (data.records) {
                         const normalizedRecords = {};
@@ -1163,7 +1179,7 @@
             });
             document.getElementById('rate-elec-badge').textContent = appState.settings.elecRate;
             document.getElementById('rate-elec-min-badge').textContent = appState.settings.elecMin;
-            document.getElementById('rate-water-flat-badge').textContent = appState.settings.waterRate;
+            document.getElementById('rate-water-person-badge').textContent = appState.settings.waterRate;
         }
 
         // ==================== RECORD & CALCULATION ENGINE ====================
@@ -1174,18 +1190,19 @@
         function getRoomRecord(period, roomId) {
             const key = getRecordKey(period, roomId);
             const room = appState.rooms.find(r => r.id === roomId);
+            const defaultOccupants = (room && room.status === 'occupied') ? (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20 ? Number(room.prevWater) : 1) : 0;
             if (appState.records[key]) {
                 return appState.records[key];
             }
-            // หากยังไม่มีบันทึกของเดือนนี้ ให้ดึงค่าตั้งต้นมาจาก room.prevElec / room.prevWater
+            // หากยังไม่มีบันทึกของเดือนนี้ ให้ดึงค่าตั้งต้นมาจาก room.prevElec และจำนวนผู้พักจาก room.prevWater
             return {
                 recordKey: key,
                 month: period,
                 roomId: roomId,
                 prevElec: room ? Number(room.prevElec) || 0 : 0,
                 currElec: room ? Number(room.prevElec) || 0 : 0,
-                prevWater: room ? Number(room.prevWater) || 0 : 0,
-                currWater: room ? Number(room.prevWater) || 0 : 0,
+                prevWater: defaultOccupants,
+                currWater: defaultOccupants,
                 otherFee: 0,
                 otherNote: '',
                 rent: room ? Number(room.rent) || 0 : 0,
@@ -1211,13 +1228,18 @@
                 isElecMinApplied = true;
             }
 
-            // คำนวณค่าน้ำเหมาจ่าย (ไม่ต้องจดมิเตอร์)
-            const waterUnits = 0;
+            // คำนวณค่าน้ำประปาแบบคิดตามจำนวนคน (จำนวนคน * อัตราค่าน้ำต่อคน เช่น 50 บาท)
+            let waterPersons = 0;
             let waterTotal = 0;
             if (room && room.status === 'occupied') {
-                // หากมีค่าน้ำเหมาจ่ายที่แก้เฉพาะห้องในเดือนนั้นให้ใช้ค่านั้น มิฉะนั้นใช้ค่าเหมาจ่ายมาตรฐานจากตั้งค่า
-                const hasCustomWater = !rec.isNew && Number(rec.currWater) > 0 && Number(rec.prevWater) === 0;
-                waterTotal = hasCustomWater ? Number(rec.currWater) : Number(waterRate);
+                const roomDefaultPersons = (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20) ? Number(room.prevWater) : 1;
+                if (rec.isNew) {
+                    waterPersons = roomDefaultPersons;
+                } else {
+                    const recPersons = Number(rec.currWater);
+                    waterPersons = (recPersons >= 0 && recPersons <= 20) ? recPersons : roomDefaultPersons;
+                }
+                waterTotal = waterPersons * Number(waterRate);
             }
 
             const rentTotal = (room && room.status === 'occupied') ? (rec.isNew ? Number(room.rent) : (Number(rec.rent) || Number(room.rent))) : 0;
@@ -1231,7 +1253,8 @@
                 elecUnits,
                 elecTotal,
                 isElecMinApplied,
-                waterUnits,
+                waterPersons,
+                waterUnits: waterPersons,
                 waterTotal,
                 rentTotal,
                 otherTotal,
@@ -1316,8 +1339,8 @@
                                 ${isOccupied ? room.tenant : 'ยังไม่มีผู้เช่า'}
                             </p>
                             <p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                                <i data-lucide="gauge" class="w-3 h-3"></i>
-                                มิเตอร์ไฟตั้งต้น: ${room.prevElec} | ค่าน้ำเหมาจ่าย ฿${formatMoney(appState.settings.waterRate)}
+                                <i data-lucide="users" class="w-3 h-3"></i>
+                                ผู้พัก ${calc.waterPersons} คน | มิเตอร์ไฟตั้งต้น: ${room.prevElec}
                             </p>
                         </div>
 
@@ -1332,7 +1355,7 @@
                                 <span class="font-medium text-amber-600">฿${formatMoney(calc.elecTotal)}</span>
                             </div>
                             <div class="flex justify-between text-slate-600">
-                                <span>ค่าน้ำ (เหมาจ่าย):</span>
+                                <span>ค่าน้ำ (${calc.waterPersons} คน × ฿${formatMoney(appState.settings.waterRate)}):</span>
                                 <span class="font-medium text-blue-600">฿${formatMoney(calc.waterTotal)}</span>
                             </div>
                             ${calc.otherTotal > 0 ? `
@@ -1449,12 +1472,12 @@
 
                         <!-- ค่าไฟฟ้า -->
                         <div class="bg-amber-50/50 border border-amber-100 rounded-xl p-3.5 space-y-2">
-                            <div class="flex justify-between items-center">
+                            <div class="flex justify-between items-center gap-1">
                                 <span class="text-xs font-bold text-amber-800 flex items-center gap-1">
                                     <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-500"></i> มิเตอร์ไฟฟ้า
                                 </span>
                                 <span id="preview-elec-${room.id}" class="text-[11px] font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">
-                                    ${calc.elecUnits} หน่วย = ฿${formatMoney(calc.elecTotal)}${calc.isElecMinApplied ? ' (ขั้นต่ำ)' : ''}
+                                    ${calc.elecUnits} หน่วย = ฿${formatMoney(calc.elecTotal)}${calc.isElecMinApplied ? ` (ใช้จริง ฿${formatMoney(calc.elecUnits * appState.settings.elecRate)} → คิดขั้นต่ำ)` : ' (ตามหน่วยจริง)'}
                                 </span>
                             </div>
                             <div class="grid grid-cols-2 gap-2">
@@ -1475,50 +1498,22 @@
                             </div>
                         </div>
 
-                        <!-- ค่าน้ำเหมาจ่าย (ไม่ต้องจดมิเตอร์) -->
+                        <!-- ค่าน้ำคิดตามจำนวนคน (ไม่ต้องจดมิเตอร์) -->
                         <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-3.5 space-y-2">
                             <div class="flex justify-between items-center">
                                 <span class="text-xs font-bold text-blue-800 flex items-center gap-1">
-                                    <i data-lucide="droplets" class="w-3.5 h-3.5 text-blue-500"></i> ค่าน้ำเหมาจ่าย
+                                    <i data-lucide="droplets" class="w-3.5 h-3.5 text-blue-500"></i> ค่าน้ำ (คิดรายหัว)
                                 </span>
-                                <span class="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                                    ไม่ต้องจดมิเตอร์
+                                <span id="preview-water-${room.id}" class="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
+                                    ${calc.waterPersons} คน = ฿${formatMoney(calc.waterTotal)}
                                 </span>
                             </div>
                             <div>
-                                <label class="block text-[11px] text-slate-500 mb-1">ยอดค่าน้ำเหมาจ่าย (บาท/เดือน)</label>
-                                <input type="number" id="water-flat-${room.id}" value="${calc.waterTotal}"
+                                <label class="block text-[11px] text-slate-500 mb-1">จำนวนผู้พัก (คน × ฿${formatMoney(appState.settings.waterRate)})</label>
+                                <input type="number" min="0" max="20" id="water-persons-${room.id}" value="${calc.waterPersons}"
                                     oninput="onMeterFieldInput('${room.id}')"
                                     onkeydown="handleMeterEnterKey(event)"
                                     class="meter-nav-input w-full px-2.5 py-1.5 text-sm font-semibold text-blue-700 bg-white border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                            </div>
-                        </div>
-
-                        <!-- ค่าน้ำประปา -->
-                        <div class="bg-blue-50/50 border border-blue-100 rounded-xl p-3.5 space-y-2">
-                            <div class="flex justify-between items-center">
-                                <span class="text-xs font-bold text-blue-800 flex items-center gap-1">
-                                    <i data-lucide="droplets" class="w-3.5 h-3.5 text-blue-500"></i> มิเตอร์น้ำประปา
-                                </span>
-                                <span id="preview-water-${room.id}" class="text-[11px] font-semibold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                                    ${calc.waterUnits} หน่วย = ฿${formatMoney(calc.waterTotal)}
-                                </span>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <div>
-                                    <label class="block text-[11px] text-slate-500 mb-1">เลขครั้งก่อน</label>
-                                    <input type="number" id="water-prev-${room.id}" value="${calc.rec.prevWater}"
-                                        oninput="onMeterFieldInput('${room.id}')"
-                                        onkeydown="handleMeterEnterKey(event)"
-                                        class="meter-nav-input w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-medium text-blue-800 mb-1">เลขครั้งนี้</label>
-                                    <input type="number" id="water-curr-${room.id}" value="${calc.rec.currWater}"
-                                        oninput="onMeterFieldInput('${room.id}')"
-                                        onkeydown="handleMeterEnterKey(event)"
-                                        class="meter-nav-input w-full px-2.5 py-1.5 text-sm font-semibold bg-white border border-blue-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
-                                </div>
                             </div>
                         </div>
 
@@ -1579,26 +1574,32 @@
             const rentVal = Number(document.getElementById(`rent-curr-${roomId}`).value) || 0;
             const prevElec = Number(document.getElementById(`elec-prev-${roomId}`).value) || 0;
             const currElec = Number(document.getElementById(`elec-curr-${roomId}`).value) || 0;
-            const waterFlatVal = Number(document.getElementById(`water-flat-${roomId}`).value) || 0;
+            const waterPersonsVal = Math.max(0, Number(document.getElementById(`water-persons-${roomId}`).value) || 0);
             const otherFee = Number(document.getElementById(`other-fee-${roomId}`).value) || 0;
             const otherNote = document.getElementById(`other-note-${roomId}`).value.trim();
 
-            // คำนวณยอดเงินแบบ Real-time (ค่าไฟมีขั้นต่ำ + ค่าน้ำเหมาจ่าย)
+            // คำนวณยอดเงินแบบ Real-time (ค่าไฟมีขั้นต่ำ + ค่าน้ำตามจำนวนคน)
             const elecUnits = Math.max(0, currElec - prevElec);
-            let elecTotal = elecUnits * Number(appState.settings.elecRate);
+            const rawElecCost = elecUnits * Number(appState.settings.elecRate);
+            let elecTotal = rawElecCost;
             let isElecMinApplied = false;
-            if (room.status === 'occupied' && Number(appState.settings.elecMin) > 0 && elecTotal < Number(appState.settings.elecMin)) {
+            if (room.status === 'occupied' && Number(appState.settings.elecMin) > 0 && rawElecCost < Number(appState.settings.elecMin)) {
                 elecTotal = Number(appState.settings.elecMin);
                 isElecMinApplied = true;
             }
 
-            const waterTotal = room.status === 'occupied' ? waterFlatVal : 0;
+            const waterPersons = room.status === 'occupied' ? waterPersonsVal : 0;
+            const waterTotal = waterPersons * Number(appState.settings.waterRate);
             const grandTotal = rentVal + elecTotal + waterTotal + otherFee;
 
-            document.getElementById(`preview-elec-${roomId}`).textContent = `${elecUnits} หน่วย = ฿${formatMoney(elecTotal)}${isElecMinApplied ? ' (ขั้นต่ำ)' : ''}`;
+            const elecStatusText = isElecMinApplied
+                ? ` (ใช้จริง ฿${formatMoney(rawElecCost)} → คิดขั้นต่ำ)`
+                : ' (ตามหน่วยจริง)';
+            document.getElementById(`preview-elec-${roomId}`).textContent = `${elecUnits} หน่วย = ฿${formatMoney(elecTotal)}${elecStatusText}`;
+            document.getElementById(`preview-water-${roomId}`).textContent = `${waterPersons} คน = ฿${formatMoney(waterTotal)}`;
             document.getElementById(`preview-grand-${roomId}`).textContent = `฿${formatMoney(grandTotal)}`;
 
-            // อัปเดตข้อมูลลง appState ทันที (เก็บค่าน้ำเหมาจ่ายไว้ใน currWater โดยตั้ง prevWater = 0)
+            // อัปเดตข้อมูลลง appState ทันที (เก็บจำนวนคนไว้ใน prevWater และ currWater)
             const existingRec = getRoomRecord(period, roomId);
             const key = getRecordKey(period, roomId);
 
@@ -1608,8 +1609,8 @@
                 roomId: room.id,
                 prevElec,
                 currElec,
-                prevWater: 0,
-                currWater: waterTotal,
+                prevWater: waterPersons,
+                currWater: waterPersons,
                 otherFee,
                 otherNote,
                 rent: rentVal,
@@ -1618,6 +1619,7 @@
 
             if (updateRoomBase) {
                 room.prevElec = currElec;
+                room.prevWater = waterPersons;
             }
 
             // สั่ง Auto-Save & Auto-Sync แบบ Debounce 1.5 วินาที
@@ -1638,7 +1640,9 @@
             appState.rooms.forEach(room => {
                 const currRec = getRoomRecord(currentPeriod, room.id);
                 const nextKey = getRecordKey(nextPeriod, room.id);
+                const persons = room.status === 'occupied' ? (Number(currRec.currWater) > 0 && Number(currRec.currWater) <= 20 ? Number(currRec.currWater) : (Number(room.prevWater) || 1)) : 0;
                 room.prevElec = currRec.currElec;
+                room.prevWater = persons;
 
                 appState.records[nextKey] = {
                     recordKey: nextKey,
@@ -1646,8 +1650,8 @@
                     roomId: room.id,
                     prevElec: currRec.currElec,
                     currElec: currRec.currElec,
-                    prevWater: 0,
-                    currWater: room.status === 'occupied' ? Number(appState.settings.waterRate) : 0,
+                    prevWater: persons,
+                    currWater: persons,
                     otherFee: currRec.otherFee,
                     otherNote: currRec.otherNote,
                     rent: room.status === 'occupied' ? Number(room.rent) : 0,
@@ -1823,11 +1827,11 @@
                     <tr class="border-b border-slate-200">
                         <td class="py-3 px-3 text-center text-slate-600">${rowNum++}</td>
                         <td class="py-3 px-3">
-                            <div class="font-medium text-slate-800">ค่าน้ำประปา (เหมาจ่ายรายเดือน)</div>
-                            <div class="text-xs text-slate-500">คิดแบบเหมาจ่ายประจำเดือน</div>
+                            <div class="font-medium text-slate-800">ค่าน้ำประปา (คิดตามจำนวนผู้พักอาศัย)</div>
+                            <div class="text-xs text-slate-500">จำนวนผู้พัก ${calc.waterPersons} คน × ${formatMoney(settings.waterRate)} บาท/คน</div>
                         </td>
-                        <td class="py-3 px-3 text-center font-medium text-slate-700">1 เดือน</td>
-                        <td class="py-3 px-3 text-right text-slate-600">${formatMoney(calc.waterTotal)}</td>
+                        <td class="py-3 px-3 text-center font-medium text-slate-700">${calc.waterPersons} คน</td>
+                        <td class="py-3 px-3 text-right text-slate-600">${formatMoney(settings.waterRate)}</td>
                         <td class="py-3 px-3 text-right font-semibold text-slate-800">${formatMoney(calc.waterTotal)}</td>
                     </tr>
                 `;
@@ -1910,15 +1914,14 @@
                         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1">
                             <p class="font-bold text-slate-800 text-sm">ช่องทางการโอนเงินชำระค่าบริการ:</p>
                             <p class="text-slate-700"><span class="text-slate-500">ธนาคาร:</span> ${settings.bankName}</p>
-                            <p class="text-slate-700"><span class="text-slate-500">เลขที่บัญชี:</span> <span class="font-bold text-sm text-indigo-700">${settings.bankAccount}</span></p>
+                            <p class="text-slate-700"><span class="text-slate-500">เลขที่บัญชี:</span> <span class="font-bold text-indigo-700 text-sm">${settings.bankAccount}</span></p>
                             <p class="text-slate-700"><span class="text-slate-500">ชื่อบัญชี:</span> ${settings.bankHolder}</p>
                         </div>
-                        <div class="sm:text-right space-y-4">
+                        <div class="text-center sm:text-right space-y-3">
                             <p class="text-rose-600 font-medium">${settings.dueNote}</p>
                             <div class="pt-4">
-                                <div class="inline-block border-t border-slate-400 px-8 pt-1 text-slate-600">
-                                    ผู้รับเงิน / เจ้าของหอพัก
-                                </div>
+                                <p class="text-slate-400">.......................................................</p>
+                                <p class="text-slate-600 font-medium mt-1">ผู้รับเงิน / ผู้จัดการหอพัก</p>
                             </div>
                         </div>
                     </div>
@@ -1927,43 +1930,75 @@
         }
 
         function renderInvoicePaper() {
-            const container = document.getElementById('print-area');
-            container.innerHTML = '';
+            const printArea = document.getElementById('print-area');
+            if (!printArea) return;
 
             if (modalPreviewMode === 'SINGLE') {
-                container.innerHTML = generateInvoiceHTML(modalPreviewRoomId);
+                printArea.innerHTML = generateInvoiceHTML(modalPreviewRoomId);
             } else {
                 const occupiedRooms = appState.rooms.filter(r => r.status === 'occupied');
                 if (occupiedRooms.length === 0) {
-                    container.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-500">ยังไม่มีห้องที่มีผู้เช่าในขณะนี้</div>`;
-                    return;
+                    printArea.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-500">ยังไม่มีห้องพักที่มีผู้เช่าในขณะนี้</div>`;
+                } else {
+                    printArea.innerHTML = occupiedRooms.map(r => generateInvoiceHTML(r.id)).join('');
                 }
-                occupiedRooms.forEach(room => {
-                    container.innerHTML += generateInvoiceHTML(room.id);
-                });
             }
         }
 
-        // ==================== EXPORT ACTIONS (PNG & LINE COPY) ====================
-        function downloadBillAsImage() {
-            const element = document.querySelector('#print-area .invoice-paper');
-            if (!element) return;
+        // ==================== EXPORT ACTIONS (PRINT, PNG & LINE COPY) ====================
+        function printInvoiceModal() {
+            const scrollWrapper = document.getElementById('invoice-scroll-wrapper');
+            if (scrollWrapper) scrollWrapper.scrollTop = 0;
+
+            setTimeout(() => {
+                window.print();
+            }, 150);
+        }
+
+        async function downloadBillAsImage() {
+            const papers = document.querySelectorAll('#print-area .invoice-paper');
+            if (!papers || papers.length === 0) return;
+
+            const scrollWrapper = document.getElementById('invoice-scroll-wrapper');
+            const prevScrollTop = scrollWrapper ? scrollWrapper.scrollTop : 0;
+            if (scrollWrapper) scrollWrapper.scrollTop = 0;
 
             showToast('กำลังสร้างไฟล์รูปภาพ PNG...', 'info');
-            html2canvas(element, {
-                scale: 2,
-                backgroundColor: '#ffffff',
-                useCORS: true
-            }).then(canvas => {
-                const link = document.createElement('a');
+            try {
+                const targetElement = papers[0];
+                const canvas = await html2canvas(targetElement, {
+                    scale: 2,
+                    backgroundColor: '#ffffff',
+                    useCORS: true,
+                    logging: false,
+                    scrollX: 0,
+                    scrollY: -window.scrollY
+                });
+
                 const typeSuffix = appState.selectedBillType;
-                link.download = `บิลห้อง_${modalPreviewRoomId}_${appState.currentPeriod}_${typeSuffix}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                showToast('ดาวน์โหลดรูปภาพบิลเรียบร้อยแล้ว!', 'success');
-            }).catch(() => {
-                showToast('เกิดข้อผิดพลาดในการสร้างรูปภาพ', 'error');
-            });
+                const fileName = `บิลห้อง_${modalPreviewRoomId}_${appState.currentPeriod}_${typeSuffix}.png`;
+
+                canvas.toBlob((blob) => {
+                    if (!blob) {
+                        showToast('ไม่สามารถสร้างไฟล์รูปภาพได้', 'error');
+                        return;
+                    }
+                    const blobUrl = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = blobUrl;
+                    link.download = fileName;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+                    showToast('ดาวน์โหลดรูปภาพบิลเรียบร้อยแล้ว!', 'success');
+                }, 'image/png');
+            } catch (err) {
+                console.error('PNG Export Error:', err);
+                showToast('เกิดข้อผิดพลาดในการสร้างรูปภาพ กรุณาลองกด พิมพ์ / PDF แทน', 'error');
+            } finally {
+                if (scrollWrapper) scrollWrapper.scrollTop = prevScrollTop;
+            }
         }
 
         function copyBillToLine() {
@@ -1988,7 +2023,7 @@
                 lines.push(`⚡ ค่าไฟ (${calc.rec.prevElec}→${calc.rec.currElec} = ${calc.elecUnits} หน่วย${minTag}): ${formatMoney(calc.elecTotal)} บาท`);
             }
             if (selectedBillType === 'ALL' || selectedBillType === 'WATER') {
-                lines.push(`💧 ค่าน้ำ (เหมาจ่ายรายเดือน): ${formatMoney(calc.waterTotal)} บาท`);
+                lines.push(`💧 ค่าน้ำ (${calc.waterPersons} คน × ${formatMoney(settings.waterRate)} บาท): ${formatMoney(calc.waterTotal)} บาท`);
             }
             if ((selectedBillType === 'ALL' || selectedBillType === 'RENT') && calc.otherTotal > 0) {
                 lines.push(`➕ ${calc.rec.otherNote || 'ค่าอื่นๆ'}: ${formatMoney(calc.otherTotal)} บาท`);
@@ -2022,6 +2057,7 @@
             document.getElementById('edit-room-status').value = room.status;
             document.getElementById('edit-tenant-name').value = room.tenant;
             document.getElementById('edit-tenant-phone').value = room.phone || '';
+            document.getElementById('edit-room-occupants').value = (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20) ? room.prevWater : 1;
             document.getElementById('edit-room-rent').value = room.rent;
             document.getElementById('edit-room-prev-elec').value = room.prevElec;
 
@@ -2050,6 +2086,7 @@
             const status = document.getElementById('edit-room-status').value;
             const tenant = document.getElementById('edit-tenant-name').value.trim();
             const phone = document.getElementById('edit-tenant-phone').value.trim();
+            const occupants = Math.max(1, Number(document.getElementById('edit-room-occupants').value) || 1);
             const rent = Number(document.getElementById('edit-room-rent').value) || 0;
             const prevElec = Number(document.getElementById('edit-room-prev-elec').value) || 0;
 
@@ -2061,8 +2098,17 @@
             room.status = status;
             room.tenant = status === 'occupied' ? tenant : '';
             room.phone = status === 'occupied' ? phone : '';
+            room.prevWater = status === 'occupied' ? occupants : 0;
             room.rent = rent;
             room.prevElec = prevElec;
+
+            // อัปเดตจำนวนคนในบิลเดือนปัจจุบันด้วยหากมีข้อมูล
+            const key = getRecordKey(appState.currentPeriod, room.id);
+            if (appState.records[key]) {
+                appState.records[key].prevWater = room.prevWater;
+                appState.records[key].currWater = room.prevWater;
+                appState.records[key].rent = status === 'occupied' ? rent : 0;
+            }
 
             closeEditRoomModal();
             await saveToGoogleSheets(`อัปเดตข้อมูลห้อง ${room.id} และซิงค์ลง Google Sheets เรียบร้อยแล้ว`);
@@ -2165,7 +2211,7 @@
             document.getElementById('kpi-annual-elec').textContent = `฿${formatMoney(summary.sumElec)}`;
             document.getElementById('kpi-annual-elec-units').textContent = formatMoney(summary.sumElecUnits);
             document.getElementById('kpi-annual-water').textContent = `฿${formatMoney(summary.sumWater)}`;
-            document.getElementById('kpi-annual-water-note').textContent = `เหมาจ่ายเดือนละ ฿${formatMoney(appState.settings.waterRate)}/ห้อง`;
+            document.getElementById('kpi-annual-water-note').textContent = `คิดรายหัว ฿${formatMoney(appState.settings.waterRate)}/คน (${formatMoney(summary.sumWaterUnits)} คน-เดือน)`;
 
             if (roomFilter === 'ALL') {
                 document.getElementById('kpi-annual-subtitle').textContent = `ภาพรวมทั้งหอพัก (9 ห้อง) ปี พ.ศ. ${thaiYear}`;
@@ -2349,7 +2395,7 @@
             document.getElementById('set-dorm-address').value = s.dormAddress || '';
             document.getElementById('set-elec-rate').value = s.elecRate;
             document.getElementById('set-elec-min').value = s.elecMin;
-            document.getElementById('set-water-flat').value = s.waterRate;
+            document.getElementById('set-water-person-rate').value = s.waterRate;
             document.getElementById('set-bank-name').value = s.bankName || '';
             document.getElementById('set-bank-account').value = s.bankAccount || '';
             document.getElementById('set-bank-holder').value = s.bankHolder || '';
@@ -2365,6 +2411,7 @@
 
             appState.rooms.forEach(room => {
                 const isOccupied = room.status === 'occupied';
+                const occupants = isOccupied ? (Number(room.prevWater) > 0 && Number(room.prevWater) <= 20 ? room.prevWater : 1) : 0;
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-slate-50/70 transition';
                 tr.innerHTML = `
@@ -2380,6 +2427,11 @@
                         <input type="text" value="${room.tenant || ''}" placeholder="${isOccupied ? 'ชื่อ-นามสกุล ผู้เช่า' : 'ว่าง'}"
                             oninput="onRoomSettingRowChange('${room.id}', 'tenant', this.value)"
                             class="w-full min-w-[140px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </td>
+                    <td class="py-3 px-3 text-center">
+                        <input type="number" min="0" max="20" value="${occupants}" ${!isOccupied ? 'disabled' : ''}
+                            oninput="onRoomSettingRowChange('${room.id}', 'occupants', this.value)"
+                            class="w-16 px-2 py-1.5 rounded-lg border border-blue-200 bg-blue-50/30 text-center text-xs font-bold text-blue-700 focus:ring-2 focus:ring-blue-500 focus:outline-none disabled:opacity-40">
                     </td>
                     <td class="py-3 px-3 text-right">
                         <input type="number" step="100" value="${room.rent}"
@@ -2402,10 +2454,23 @@
 
             if (field === 'status') {
                 room.status = value;
-                if (value === 'vacant') room.tenant = '';
+                if (value === 'vacant') {
+                    room.tenant = '';
+                    room.prevWater = 0;
+                } else if (!room.prevWater) {
+                    room.prevWater = 1;
+                }
                 renderSettingsRoomsTable();
             } else if (field === 'tenant') {
                 room.tenant = value;
+            } else if (field === 'occupants') {
+                const occ = Math.max(0, Number(value) || 0);
+                room.prevWater = occ;
+                const key = getRecordKey(appState.currentPeriod, roomId);
+                if (appState.records[key]) {
+                    appState.records[key].prevWater = occ;
+                    appState.records[key].currWater = occ;
+                }
             } else if (field === 'rent') {
                 room.rent = Number(value) || 0;
                 // อัปเดตค่าเช่าในบิลของรอบเดือนปัจจุบันด้วย (หากมีผู้เช่า)
@@ -2456,7 +2521,7 @@
                 dormAddress: document.getElementById('set-dorm-address').value.trim(),
                 elecRate: Number(document.getElementById('set-elec-rate').value) || 0,
                 elecMin: Number(document.getElementById('set-elec-min').value) || 0,
-                waterRate: Number(document.getElementById('set-water-flat').value) || 0,
+                waterRate: Number(document.getElementById('set-water-person-rate').value) || 0,
                 waterMin: 0,
                 bankName: document.getElementById('set-bank-name').value.trim(),
                 bankAccount: document.getElementById('set-bank-account').value.trim(),
