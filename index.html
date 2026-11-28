@@ -2524,42 +2524,6 @@
             }
         }
 
-        function useDefaultGithubQrUrl() {
-            const defaultUrl = 'https://warutchuaisat-creator.github.io/M-Place-/qr.jpg';
-            document.getElementById('set-qr-url').value = defaultUrl;
-            onSettingsFieldChange();
-            updateSettingsQrPreview();
-            showToast('ใส่ลิงก์รูปภาพ GitHub (/qr.jpg) แล้ว', 'success');
-        }
-
-        function clearQrUrl() {
-            document.getElementById('set-qr-url').value = '';
-            onSettingsFieldChange();
-            updateSettingsQrPreview();
-            showToast('ล้างลิงก์รูป QR Code แล้ว', 'info');
-        }
-
-        function updateSettingsQrPreview() {
-            const box = document.getElementById('settings-qr-preview');
-            if (!box) return;
-            const ppId = document.getElementById('set-promptpay-id')?.value || appState.settings.promptpayId;
-            const payload = generatePromptPayPayload(ppId, 0);
-
-            if (payload && typeof QRCode !== 'undefined') {
-                box.innerHTML = '';
-                new QRCode(box, {
-                    text: payload,
-                    width: 92,
-                    height: 92,
-                    colorDark: '#0f172a',
-                    colorLight: '#ffffff',
-                    correctLevel: QRCode.CorrectLevel.M
-                });
-            } else {
-                box.innerHTML = `<div class="text-center p-2 text-[10px] text-slate-400 leading-tight">กรอกเบอร์พร้อมเพย์<br>เพื่อดูตัวอย่าง QR</div>`;
-            }
-        }
-
         function renderSettingsRoomsTable() {
             const tbody = document.getElementById('settings-rooms-tbody');
             if (!tbody) return;
